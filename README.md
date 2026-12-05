@@ -1,0 +1,55 @@
+# DevPath
+
+A project management workspace where a developer takes a side project from idea to release. See the [product spec](docs/spec.md) and the [decision records](docs/adr/).
+
+Status: Slice 0 (foundations).
+
+## Prerequisites
+
+Docker Desktop (running), JDK 25, Node 24 and pnpm 12. Commands are for Git Bash.
+
+## Run locally
+
+```bash
+docker compose up -d --wait            # Postgres 16 and Redis 7
+cd backend && ./gradlew bootRun        # API on http://localhost:8080 (profiles api, worker, dev)
+```
+
+In a second terminal:
+
+```bash
+cd frontend && pnpm install && pnpm dev   # http://localhost:5173
+```
+
+If port 5432 or 6379 is taken, set `POSTGRES_PORT` or `REDIS_PORT` before both Compose and `bootRun`.
+
+## Check your work
+
+```bash
+cd backend && ./gradlew spotlessApply build
+cd frontend && pnpm format && pnpm lint && pnpm test && pnpm e2e
+```
+
+Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
+
+## API contract
+
+[`docs/api/openapi.json`](docs/api/openapi.json) is generated and committed. After changing the API:
+
+```bash
+cd backend && ./gradlew test -Dopenapi.update=true
+cd ../frontend && pnpm api:generate
+```
+
+## Errors
+
+Every error is an RFC 9457 problem (`application/problem+json`) with `code`, `requestId` and, for validation failures, `errors[]`. Each response carries `X-Request-Id`, which also appears in the JSON logs.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `backend/` | Spring Boot modular monolith |
+| `frontend/` | React and TypeScript app |
+| `docs/` | Spec, decision records, API contract |
+| `compose.yaml` | Local Postgres and Redis |

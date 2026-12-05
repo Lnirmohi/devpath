@@ -1,0 +1,1 @@
+-- Baseline. Slice 0 creates no tables (ADR-0006).

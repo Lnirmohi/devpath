@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.gradle/
+build/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.idea/
+.vscode/
+*.log

@@ -1,0 +1,13 @@
+# Local development only. The values match compose.yaml.
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:5432}/devpath}
+    username: ${DATABASE_USERNAME:devpath}
+    password: ${DATABASE_PASSWORD:devpath}
+  data:
+    redis:
+      url: ${REDIS_URL:redis://127.0.0.1:${REDIS_PORT:6379}}
+
+springdoc:
+  api-docs:
+    enabled: true

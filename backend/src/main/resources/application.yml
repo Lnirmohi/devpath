@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: devpath
+  profiles:
+    default: api,worker
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+  data:
+    redis:
+      url: ${REDIS_URL}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: false # ApiExceptionHandler provides problem details with our extensions
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  api-docs:
+    enabled: false
+  writer-with-order-by-keys: true
+  remove-broken-reference-definitions: false # keeps the shared Problem schema before any endpoint uses it
+
+logging:
+  structured:
+    format:
+      console: ecs
