@@ -33,7 +33,7 @@ class ApplicationIT {
 
     @Test
     void everythingElseIsDeniedWithAProblem() throws Exception {
-        for (String path : new String[] {"/", "/api/anything", "/actuator/env", "/v3/api-docs"}) {
+        for (String path : new String[] {"/api", "/api/anything", "/actuator/env", "/v3/api-docs", "/error/x"}) {
             mvc.perform(get(path))
                     .andExpect(status().isUnauthorized())
                     .andExpect(header().string("Content-Type", "application/problem+json"))

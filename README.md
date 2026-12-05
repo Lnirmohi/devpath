@@ -45,6 +45,10 @@ cd ../frontend && pnpm api:generate
 
 Every error is an RFC 9457 problem (`application/problem+json`) with `code`, `requestId` and, for validation failures, `errors[]`. Each response carries `X-Request-Id`, which also appears in the JSON logs.
 
+## Deploy
+
+The [`Dockerfile`](Dockerfile) builds the frontend into the Spring Boot application, which serves both (ADR-0009). Render builds it from `main`; set the variables in [`.env.example`](.env.example) and use `/actuator/health/liveness` as the health check path.
+
 ## Layout
 
 | Path | Contents |

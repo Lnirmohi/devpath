@@ -37,3 +37,11 @@ updates:
       # Major versions are fixed by ADR-0001.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Java and Node majors are fixed by ADR-0002 and the toolchain.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

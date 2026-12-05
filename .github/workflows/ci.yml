@@ -74,3 +74,9 @@ jobs:
         env:
           # Without a key the vulnerability database download is very slow.
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t devpath .
