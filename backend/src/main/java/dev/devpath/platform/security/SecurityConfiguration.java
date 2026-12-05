@@ -1,5 +1,6 @@
 package dev.devpath.platform.security;
 
+import dev.devpath.platform.web.FrontendPaths;
 import dev.devpath.platform.web.Problems;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,8 @@ class SecurityConfiguration {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
                     requests.requestMatchers("/actuator/health", "/actuator/health/**")
                             .permitAll();
+                    // The built frontend is public (ADR-0009).
+                    requests.requestMatchers(FrontendPaths::matches).permitAll();
                     if (apiDocs) {
                         requests.requestMatchers("/v3/api-docs", "/v3/api-docs/**")
                                 .permitAll();

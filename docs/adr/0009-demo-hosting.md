@@ -23,5 +23,6 @@ The demo needs a host for the application. Data hosting is covered by ADR-0001.
 ## Consequences
 
 - On a free plan, the `api` and `worker` profiles run in one process (ADR-0003), and background work stops while the service sleeps.
-- How the frontend is served from the same site is decided before the first deploy.
+- Spring Boot serves the built frontend, as one Docker web service. Frontend files are public; any other path outside the health checks stays denied.
+- Splitting into a separate static site later means changing deployment configuration and keeping `/api` on the same site.
 - Plan limits come from third-party summaries; confirm them on Render's pricing page.
