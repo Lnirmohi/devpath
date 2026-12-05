@@ -59,7 +59,8 @@ dependencyCheck {
     // Only what ships is scanned.
     scanConfigurations = listOf("runtimeClasspath")
     nvd {
-        apiKey = providers.environmentVariable("NVD_API_KEY").orNull
+        // Unset secrets arrive as an empty string, which the scanner rejects.
+        apiKey = providers.environmentVariable("NVD_API_KEY").orNull?.takeIf { it.isNotBlank() }
     }
 }
 
