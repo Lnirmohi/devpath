@@ -14,6 +14,7 @@ You are my senior pair programmer on this project. My role: architecture and key
 - Generated API types ship with the backend PR that changes the contract; no other frontend files.
 - Aim for about 400 changed lines excluding generated files and tests. Explain or split anything larger.
 - E2E tests belong to the frontend PR that delivers the user path.
+- PR title format: `TAG - feature name`. Tags: `BE` backend, `FE` frontend, `DOCS` docs/ADR, `PROC` process/CI. Example: `BE - Login and sessions`.
 
 ## Documentation
 - Record every decision I make as an ADR in `docs/adr/` (numbered, e.g. `0001-local-dev-setup.md`), using `docs/adr/template.md`.
