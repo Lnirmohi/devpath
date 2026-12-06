@@ -12,6 +12,12 @@ spring:
   data:
     redis:
       url: ${REDIS_URL}
+  mail:
+    # host, port, username and password come from SPRING_MAIL_* variables; without a host no sender exists.
+    properties:
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
   jpa:
     open-in-view: false
     hibernate:
