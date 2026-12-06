@@ -51,7 +51,7 @@ Referenced by the OWASP table in `docs/spec.md`. Each control names the ADR that
 | Login | Learn which emails exist | Same response and timing for unknown emails | 0015 |
 | Login | Unverified account signs in | Verified email required | 0014 |
 | Login | Cross-site login request | Custom header and matching `Origin`; `SameSite=Strict` | 0012 |
-| Refresh | Stolen refresh cookie | HttpOnly, Secure, `__Secure-` prefix, rotation on every use, 14-day limit | 0012 |
+| Refresh | Stolen refresh cookie | HttpOnly, Secure, `__Secure-` prefix, rotation on every use, 30-day idle limit (renewed on use) | 0012 |
 | Refresh | Replay of a used token | Outside the 10-second grace window the family and session are revoked | 0012 |
 | Refresh | Cross-site refresh request | Custom header, `Origin` check, `SameSite=Strict` | 0012 |
 | Access token | Token theft from storage | Kept in memory only; 10-minute life | 0012 |
