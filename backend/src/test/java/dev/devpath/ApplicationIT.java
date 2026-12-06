@@ -47,9 +47,15 @@ class ApplicationIT {
         assertThat(jdbc.queryForList(
                         "select table_name from information_schema.tables where table_schema = 'public'", String.class))
                 .containsExactlyInAnyOrder(
-                        "flyway_schema_history", "users", "auth_tokens", "auth_events", "outbox_events");
+                        "flyway_schema_history",
+                        "users",
+                        "auth_tokens",
+                        "auth_events",
+                        "outbox_events",
+                        "auth_sessions",
+                        "refresh_tokens");
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class))
-                .isEqualTo(2);
+                .isEqualTo(3);
     }
 
     @Test

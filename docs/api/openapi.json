@@ -8,6 +8,65 @@
     "url" : "/"
   } ],
   "paths" : {
+    "/api/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "User-Agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Signed in; the refresh token is set as a cookie"
+          }
+        },
+        "summary" : "Sign in. Every failure gives the same 401. Needs the X-DevPath-CSRF header and an allowed Origin.",
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "The user the access token belongs to"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "The signed-in user.",
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/auth/register" : {
       "post" : {
         "operationId" : "register",
@@ -80,6 +139,22 @@
         },
         "required" : [ "field", "message" ]
       },
+      "LoginRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
       "MessageResponse" : {
         "type" : "object",
         "properties" : {
@@ -149,6 +224,13 @@
           }
         },
         "required" : [ "token" ]
+      }
+    },
+    "securitySchemes" : {
+      "bearer" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
       }
     }
   }

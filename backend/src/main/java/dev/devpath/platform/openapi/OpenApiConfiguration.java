@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
@@ -34,7 +35,16 @@ class OpenApiConfiguration {
                 .info(new Info().title("DevPath API").version("v0"))
                 // A fixed relative server keeps the committed contract independent of host and port.
                 .servers(List.of(new Server().url("/")))
-                .components(new Components().addSchemas("Problem", problem).addSchemas("FieldViolation", violation));
+                .components(new Components()
+                        .addSchemas("Problem", problem)
+                        .addSchemas("FieldViolation", violation)
+                        // Endpoints opt in with @SecurityRequirement(name = "bearer").
+                        .addSecuritySchemes(
+                                "bearer",
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.HTTP)
+                                        .scheme("bearer")
+                                        .bearerFormat("JWT")));
     }
 
     private static Schema<?> object(List<String> required) {

@@ -15,7 +15,9 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(
         properties = {
             "spring.data.redis.url=redis://replaced-by-testcontainers:1",
-            "devpath.outbox.poller-enabled=false"
+            "devpath.outbox.poller-enabled=false",
+            "devpath.tokens.allow-ephemeral-key=true",
+            "devpath.security.allowed-origins=http://localhost:5173"
         })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

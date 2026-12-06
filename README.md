@@ -27,6 +27,10 @@ If port 5432 or 6379 is taken, set `POSTGRES_PORT` or `REDIS_PORT` before both C
 
 Compose also starts [Mailpit](https://mailpit.axllent.org), which catches every email the app sends locally. Open the inbox at http://localhost:8025 (SMTP on port 1025). Override with `MAILPIT_UI_PORT` and `MAILPIT_SMTP_PORT`. Outside the dev profile, set the `SPRING_MAIL_*`, `DEVPATH_MAIL_FROM` and `DEVPATH_PUBLIC_BASE_URL` variables from [`.env.example`](.env.example).
 
+## Signing in
+
+`POST /api/auth/login` returns a 10-minute access token in the body and sets the refresh token as an `HttpOnly` cookie (`__Secure-refresh`, path `/api/auth`). Login, refresh and logout also need the header `X-DevPath-CSRF: 1` and an `Origin` that matches `DEVPATH_SECURITY_ALLOWED_ORIGINS` (or `DEVPATH_PUBLIC_BASE_URL`). Send the access token as `Authorization: Bearer ...` to endpoints such as `GET /api/auth/me`. Outside the dev profile, set `DEVPATH_TOKENS_SIGNING_KEY` (see [`.env.example`](.env.example)). In dev a random key is made at startup, so tokens stop working after a restart.
+
 ## Check your work
 
 ```bash
