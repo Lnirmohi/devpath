@@ -19,6 +19,7 @@ You are my senior pair programmer on this project. My role: architecture and key
 - Record every decision I make as an ADR in `docs/adr/` (numbered, e.g. `0001-local-dev-setup.md`), using `docs/adr/template.md`.
 - Each failure-mode fix from the spec's Engineering depth section gets a write-up in `docs/bugs/`.
 - Update `README.md`, the OpenAPI contract and the relevant docs in the same PR as the code change.
+- Complicated or big features get a high-level design (HLD) and low-level design (LLD) in `docs/design/` (`<feature>-hld.md`, `<feature>-lld.md`). Write the HLD before the code. Write for a non-technical reader first, with Mermaid diagrams and a glossary. Update both in the same PR when the design changes.
 
 ## What I decide (never make these calls yourself — stop and ask):
 - Tech stack, libraries, and framework choices
