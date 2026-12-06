@@ -27,8 +27,8 @@ public class PasswordHasher {
     private final Duration wait;
 
     PasswordHasher(
-            @Value("${devpath.security.password.max-concurrent-hashes:2}") int maxConcurrent,
-            @Value("${devpath.security.password.wait:PT2S}") Duration wait) {
+            @Value("${devpath.hashing.max-concurrent:2}") int maxConcurrent,
+            @Value("${devpath.hashing.wait:PT2S}") Duration wait) {
         this.permits = new Semaphore(maxConcurrent, true);
         this.wait = wait;
     }
