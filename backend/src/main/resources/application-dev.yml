@@ -14,6 +14,9 @@ spring:
     port: ${SPRING_MAIL_PORT:${MAILPIT_SMTP_PORT:1025}}
 
 devpath:
+  tokens:
+    # Random key per start; set DEVPATH_TOKENS_SIGNING_KEY to keep tokens valid across restarts.
+    allow-ephemeral-key: true
   public-base-url: ${DEVPATH_PUBLIC_BASE_URL:http://localhost:5173}
   mail:
     from: ${DEVPATH_MAIL_FROM:devpath@localhost}

@@ -67,6 +67,7 @@ Referenced by the OWASP table in `docs/spec.md`. Each control names the ADR that
 
 ## Residual risks
 
+- **Login has no throttling yet.** Login is live, but rate limits and doubling delays arrive in the next backend PR (ADR-0015). Until then guessing is limited only by the 2-hash concurrency cap.
 - **Access-token window.** After a device is killed or a logout, the access token works for up to 10 minutes. Slice 2 LiveRoles adds instant revocation (ADR-0012).
 - **Free-tier sleep.** The service sleeps when idle, so email and background work wait until it wakes (ADR-0009, ADR-0010).
 - **Email deliverability.** No owned domain yet; SPF, DKIM and DMARC are not in place, so verification email may land in spam (ADR-0010).
