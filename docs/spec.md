@@ -76,7 +76,7 @@ Eight known failure modes are handled on purpose. Each gets an automated test th
 | SafeSubmit | A retry or double-click creates duplicates; GitHub resends webhooks | Idempotency-Key header stored in Redis for 24 hours; webhook delivery IDs de-duplicated |
 | StaleTab | An old tab calls a changed API after a deploy | Build version sent on the WebSocket; "new version" prompt; reload keeps unsaved drafts; API accepts the previous version for one release |
 | BackButton | Back after logout shows private pages from cache | `Cache-Control: no-store` on authenticated responses; `pageshow` check; logout broadcast to all tabs |
-| QuietLogin | Login and reset reveal which emails exist; no brute-force limit | Same response and timing for unknown emails; Redis sliding-window limits per IP and account; lockout with email unlock |
+| QuietLogin | Login and reset reveal which emails exist; no brute-force limit | Same response and timing for unknown emails; Throttling per account and IP with doubling delays and per-IP limits; hard lock only at very high counts, cleared by password reset ([ADR-0015](adr/0015-login-throttling.md)) |
 | Offline queue | Edits made offline are lost, or overwrite newer data on reconnect | Board and tickets cached in IndexedDB; offline edits queued with their base version; replayed through EditGuard on reconnect |
 
 ## Architecture
@@ -85,7 +85,7 @@ DevPath is a modular monolith: one Spring Boot codebase, with module boundaries 
 
 &#91;embedded content: system architecture · 7 parts\]
 
-The browser talks only to the API. Anything slow or external (AI calls, GitHub events, release notes, email) is written to an outbox in the same database transaction, published to Redis Streams, and handled by workers. Redis pub/sub fans WebSocket events out across API instances.
+The browser talks only to the API. Anything slow or external (AI calls, GitHub events, release notes, email) is written to an outbox in the same database transaction, claimed by workers from Postgres (email now) or published to Redis Streams (AI jobs from Slice 4, see ADR-0010). Redis pub/sub fans WebSocket events out across API instances.
 
 | Layer | Choice |
 | --- | --- |
@@ -94,7 +94,7 @@ The browser talks only to the API. Anything slow or external (AI calls, GitHub e
 | Backend | Java 25, Spring Boot 4.1, Spring Security, Spring Data JPA, Spring WebSocket (STOMP), Spring Modulith |
 | AI | Spring AI behind an `AiProvider` interface; Anthropic Claude first; JSON-schema validated outputs |
 | Data | Postgres 16 with Flyway; Redis 7 |
-| Jobs | Transactional outbox, Redis Streams consumer groups, retries with backoff, dead-letter stream |
+| Jobs | Transactional outbox in Postgres (`FOR UPDATE SKIP LOCKED`, retries with backoff, dead-lettering) now; Redis Streams consumer groups from Slice 4 for AI jobs ([ADR-0010](adr/0010-email-and-outbox.md)) |
 | API contract | OpenAPI via springdoc; TypeScript client generated from it |
 | Backend tests | JUnit 5, Testcontainers (Postgres, Redis), ArchUnit for boundaries |
 | Infra | Docker Compose locally; GitHub Actions CI; Render for the demo |
@@ -106,9 +106,11 @@ Postgres holds all state. Every mutable row carries `version` for optimistic loc
 
 | Area | Entity | Key fields and relations |
 | --- | --- | --- |
-| Identity | user | email, password\_hash, email\_verified\_at, locked\_until |
+| Identity | users | email (lowercase, unique), password\_hash, email\_verified\_at, locked\_until ([ADR-0011](adr/0011-identity-data-model.md)) |
 | Identity | auth\_session | user, device label, IP, user agent, last\_seen\_at, revoked\_at |
 | Identity | refresh\_token | session, family\_id, parent\_id, token\_hash, used\_at, revoked\_at |
+| Identity | auth\_token | purpose (email verification, password reset), token\_hash, user, expires\_at, used\_at |
+| Identity | auth\_event | security events with IP; deleted after 90 days |
 | Access | workspace | name, owner |
 | Access | membership | user, workspace or project, role, membership\_version |
 | Planning | project | workspace, key (e.g. DVP), stage, repository |
@@ -126,7 +128,7 @@ Postgres holds all state. Every mutable row carries `version` for optimistic loc
 | AI | ai\_proposal | project, kind, target, payload (JSON), status (pending, approved, rejected, applied), decided\_by |
 | AI | ai\_run | proposal, provider, model, tokens, latency, error |
 | System | activity\_event | actor (user or AI), entity, action, diff (JSON), at |
-| System | outbox\_event | aggregate, type, payload, published\_at |
+| System | outbox\_event | aggregate, type, payload, attempts, next\_attempt\_at, published\_at, dead |
 | System | idempotency\_record | key, user, request hash, response, expires\_at (Redis, with Postgres fallback) |
 
 **Rules enforced in the database.** Unique issue key per project; unique webhook delivery\_id; no dependency cycles (checked in service and by a trigger); a refresh token used twice revokes its whole family.
@@ -138,7 +140,7 @@ Users sign in with email and password. GitHub is connected separately per reposi
 **Tokens and sessions.**
 
 - Access token: JWT, 10-minute life, kept in memory only (never localStorage). Carries user id, session id and membership\_version.
-- Refresh token: opaque random value, stored hashed, sent as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/auth/refresh`. Rotated on every use.
+- Refresh token: opaque random value, stored hashed, sent as an `HttpOnly; Secure; SameSite=Strict` cookie named `__Secure-refresh` and scoped to `/api/auth` ([ADR-0012](adr/0012-access-tokens-and-sessions.md)). Rotated on every use.
 - Reuse detection: an already-used refresh token revokes its family and session, except inside a 10-second grace window for the token it was just rotated from (TabSafe).
 - Logout revokes the session server-side and broadcasts to all tabs.
 
@@ -156,7 +158,7 @@ Users sign in with email and password. GitHub is connected separately per reposi
 | Insecure design | Threat model in `docs/security.md`; AI never writes without approval |
 | Security misconfiguration | Strict CSP, no stack traces in responses, secure headers |
 | Vulnerable components | Dependabot plus OWASP Dependency-Check in CI |
-| Authentication failures | QuietLogin, rotation, lockout |
+| Authentication failures | QuietLogin, rotation, throttling |
 | Integrity failures | GitHub webhook HMAC signature verified; signed release artifacts later |
 | Logging and monitoring | auth\_events and activity\_event; alerts on reuse detection |
 | SSRF | Deploy webhook URLs allow-listed; no server fetch of user URLs |
@@ -202,5 +204,7 @@ These have proposed defaults. Each becomes an ADR before its slice starts.
 | Document editor | Tiptap (Markdown in and out) | Slice 2 |
 | Real-time edits on documents | Lock-free optimistic versions in v1; CRDT (Yjs) only if needed | Slice 2 |
 | Hosting provider | Decided: Render, Neon, Upstash ([ADR-0001](adr/0001-local-dev-setup.md), [ADR-0009](adr/0009-demo-hosting.md)) | Slice 1 demo |
+| Email delivery and jobs | Decided: SMTP, Mailpit locally, Postgres outbox ([ADR-0010](adr/0010-email-and-outbox.md)); demo provider (Brevo or Resend) still to choose | Slice 1 |
+| Identity design | Decided: data model, tokens, hashing, endpoints, throttling, client IP ([ADR-0011](adr/0011-identity-data-model.md) to [ADR-0016](adr/0016-device-labels-and-client-ip.md)) | Slice 1 |
 | AI cost limit | Per-workspace daily token budget | Slice 4 |
 | Demo access | Seeded demo workspace with read-only guest login | Slice 7 |
