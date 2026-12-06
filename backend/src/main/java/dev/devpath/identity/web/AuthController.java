@@ -23,7 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     // Generous upper bounds only protect memory; the real rules live in the services.
-    record RegisterRequest(@NotNull @Size(max = 1000) String email, @NotNull @Size(max = 1000) String password) {}
+    record RegisterRequest(
+            @NotNull @Size(max = 1000) String email,
+            @NotNull @Size(max = 1000) String password) {}
 
     record VerifyEmailRequest(@NotNull @Size(max = 1000) String token) {}
 
@@ -53,9 +55,10 @@ class AuthController {
         if (verification.verify(request.token())) {
             return ResponseEntity.noContent().build();
         }
-        ProblemDetail problem =
-                Problems.of(HttpStatus.BAD_REQUEST, "This link is invalid or has expired.", http);
+        ProblemDetail problem = Problems.of(HttpStatus.BAD_REQUEST, "This link is invalid or has expired.", http);
         problem.setProperty("code", "INVALID_TOKEN");
-        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 }

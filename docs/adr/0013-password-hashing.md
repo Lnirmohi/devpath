@@ -26,7 +26,7 @@ The spec requires Argon2id and a minimum length of 12 with a breached-password c
 
 ## Consequences
 
-- Hashing capacity is 2 at a time; a burst of logins gets 503. The wait limit value is not specified.
+- Hashing capacity is 2 at a time, with a wait of 2 seconds; a burst of logins past that gets 503 with Retry-After.
 - Rehash on login needs a code path and a test.
 - HIBP fail-open is a residual risk (see `docs/security.md`).
-- Maximum password length is not specified.
+- Passwords may be at most 128 characters, which bounds hashing work.

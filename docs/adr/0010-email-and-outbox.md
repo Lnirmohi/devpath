@@ -31,7 +31,8 @@ Sign-up, verification and password reset send email. Email is slow and can fail,
 ## Consequences
 
 - Email can be delayed by retries, and sits unsent while the free service sleeps (ADR-0009).
-- Unspecified: poll interval, maximum attempts, backoff schedule, and the choice between Brevo and Resend. These need a follow-up before the demo.
+- Settings in code: poll every 5 seconds, 50 events per poll, 8 attempts, backoff of 10 seconds doubling to a cap of 1 hour. The choice between Brevo and Resend is still open and is needed before the demo can send email.
 - The owner has no domain yet, which limits sender verification and deliverability.
 - Upstash free-plan support for Streams, pub/sub and Lua is not confirmed. Check it before Slice 2 (LiveRoles) and Slice 4.
-- How dead-lettered rows are surfaced is not yet decided.
+- How dead-lettered rows are surfaced is not yet decided. Delivery is at-least-once, so a crash after sending can send an email twice.
+- At most one email of each kind is queued per account every 5 minutes, so sign-up cannot flood an inbox.

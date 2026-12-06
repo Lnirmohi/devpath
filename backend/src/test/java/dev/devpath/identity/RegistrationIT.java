@@ -64,7 +64,14 @@ class RegistrationIT {
     }
 
     private static String quote(String value) {
-        return value == null ? "null" : "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        if (value == null) {
+            return "null";
+        }
+        String escaped = value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n");
+        return "\"" + escaped + "\"";
     }
 
     private List<String> outboxTypes() {
@@ -79,14 +86,16 @@ class RegistrationIT {
         assertThat(user.isEmailVerified()).isFalse();
         assertThat(user.getPasswordHash()).startsWith("$argon2id$").doesNotContain(PASSWORD);
         assertThat(outboxTypes()).containsExactly("identity.verify-email");
-        assertThat(jdbc.queryForList("select type from auth_events", String.class)).containsExactly("SIGN_UP");
+        assertThat(jdbc.queryForList("select type from auth_events", String.class))
+                .containsExactly("SIGN_UP");
     }
 
     @Test
     void existingAddressGetsTheSameAnswerAndNothingChanges() throws Exception {
-        String first = register("same@example.com", PASSWORD).andReturn().getResponse().getContentAsString();
-        users.findByEmail("same@example.com").ifPresent(u -> jdbc.update(
-                "update users set email_verified_at = now() where id = ?", u.getId()));
+        String first =
+                register("same@example.com", PASSWORD).andReturn().getResponse().getContentAsString();
+        users.findByEmail("same@example.com")
+                .ifPresent(u -> jdbc.update("update users set email_verified_at = now() where id = ?", u.getId()));
         String hashBefore = users.findByEmail("same@example.com").orElseThrow().getPasswordHash();
         jdbc.update("update outbox_events set created_at = now() - interval '1 hour'");
 
@@ -98,7 +107,8 @@ class RegistrationIT {
 
         assertThat(second).isEqualTo(first);
         assertThat(users.count()).isEqualTo(1);
-        assertThat(users.findByEmail("same@example.com").orElseThrow().getPasswordHash()).isEqualTo(hashBefore);
+        assertThat(users.findByEmail("same@example.com").orElseThrow().getPasswordHash())
+                .isEqualTo(hashBefore);
         assertThat(outboxTypes()).containsExactly("identity.verify-email", "identity.already-registered");
     }
 
@@ -115,7 +125,10 @@ class RegistrationIT {
         var calls = IntStream.range(0, 12)
                 .mapToObj(i -> CompletableFuture.supplyAsync(() -> {
                     try {
-                        return register("race@example.com", PASSWORD).andReturn().getResponse().getStatus();
+                        return register("race@example.com", PASSWORD)
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
@@ -162,10 +175,14 @@ class RegistrationIT {
 
     @Test
     void missingFieldsAndMalformedBodiesGetProblems() throws Exception {
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("{nope"))
+        mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{nope"))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/auth/register").contentType(MediaType.TEXT_PLAIN).content("x"))
                 .andExpect(status().isUnsupportedMediaType());
@@ -176,7 +193,8 @@ class RegistrationIT {
     private String issueToken(String email, Instant expiresAt) {
         var user = users.findByEmail(email).orElseThrow();
         String token = TokenCodec.newToken();
-        tokens.save(new AuthToken(user.getId(), AuthTokenPurpose.EMAIL_VERIFICATION, TokenCodec.hash(token), expiresAt));
+        tokens.save(
+                new AuthToken(user.getId(), AuthTokenPurpose.EMAIL_VERIFICATION, TokenCodec.hash(token), expiresAt));
         return token;
     }
 
@@ -186,9 +204,12 @@ class RegistrationIT {
         String token = issueToken("verify@example.com", Instant.now().plus(Duration.ofMinutes(30)));
 
         verify(token).andExpect(status().isNoContent());
-        assertThat(users.findByEmail("verify@example.com").orElseThrow().isEmailVerified()).isTrue();
+        assertThat(users.findByEmail("verify@example.com").orElseThrow().isEmailVerified())
+                .isTrue();
 
-        verify(token).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+        verify(token)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
     }
 
     @Test
@@ -196,16 +217,28 @@ class RegistrationIT {
         register("expired@example.com", PASSWORD).andExpect(status().isAccepted());
         String expired = issueToken("expired@example.com", Instant.now().minusSeconds(1));
 
-        String a = verify(expired).andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-        String b = verify(TokenCodec.newToken()).andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
-        assertThat(a.replaceAll("\"requestId\":\"[^\"]+\"", "")).isEqualTo(b.replaceAll("\"requestId\":\"[^\"]+\"", ""));
-        assertThat(users.findByEmail("expired@example.com").orElseThrow().isEmailVerified()).isFalse();
+        String a = verify(expired)
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String b = verify(TokenCodec.newToken())
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(a.replaceAll("\"requestId\":\"[^\"]+\"", ""))
+                .isEqualTo(b.replaceAll("\"requestId\":\"[^\"]+\"", ""));
+        assertThat(users.findByEmail("expired@example.com").orElseThrow().isEmailVerified())
+                .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "short", "' OR '1'='1", "ünïcödé", "../../x"})
     void malformedTokensAreRejectedWithoutErrors(String token) throws Exception {
-        verify(token).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+        verify(token)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
     }
 
     @Test
@@ -227,7 +260,10 @@ class RegistrationIT {
                     }
                 }))
                 .toList();
-        long ok = calls.stream().map(CompletableFuture::join).filter(s -> s == 204).count();
+        long ok = calls.stream()
+                .map(CompletableFuture::join)
+                .filter(s -> s == 204)
+                .count();
         assertThat(ok).isEqualTo(1);
     }
 
@@ -236,7 +272,11 @@ class RegistrationIT {
         register("purpose@example.com", PASSWORD).andExpect(status().isAccepted());
         var user = users.findByEmail("purpose@example.com").orElseThrow();
         String token = TokenCodec.newToken();
-        tokens.save(new AuthToken(user.getId(), AuthTokenPurpose.PASSWORD_RESET, TokenCodec.hash(token), Instant.now().plusSeconds(600)));
+        tokens.save(new AuthToken(
+                user.getId(),
+                AuthTokenPurpose.PASSWORD_RESET,
+                TokenCodec.hash(token),
+                Instant.now().plusSeconds(600)));
         verify(token).andExpect(status().isBadRequest());
     }
 }

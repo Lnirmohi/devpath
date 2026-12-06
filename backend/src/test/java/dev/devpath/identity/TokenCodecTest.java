@@ -21,12 +21,22 @@ class TokenCodecTest {
     @Test
     void hashIsStableAndNotTheToken() {
         String token = TokenCodec.newToken();
-        assertThat(TokenCodec.hash(token)).isEqualTo(TokenCodec.hash(token)).hasSize(64).isNotEqualTo(token);
+        assertThat(TokenCodec.hash(token))
+                .isEqualTo(TokenCodec.hash(token))
+                .hasSize(64)
+                .isNotEqualTo(token);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {" ", "short", "has spaces has spaces has spaces has spaces ", "ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé", "../../etc/passwd"})
+    @ValueSource(
+            strings = {
+                " ",
+                "short",
+                "has spaces has spaces has spaces has spaces ",
+                "ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé",
+                "../../etc/passwd"
+            })
     void rejectsAnythingThatCannotBeAToken(String value) {
         assertThat(TokenCodec.looksValid(value)).isFalse();
     }

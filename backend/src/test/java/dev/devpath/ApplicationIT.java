@@ -43,12 +43,13 @@ class ApplicationIT {
     }
 
     @Test
-    void flywayAppliedTheBaselineAndCreatedNoTables() {
+    void flywayAppliedEveryMigrationAndCreatedOnlyTheExpectedTables() {
         assertThat(jdbc.queryForList(
                         "select table_name from information_schema.tables where table_schema = 'public'", String.class))
-                .containsExactly("flyway_schema_history");
+                .containsExactlyInAnyOrder(
+                        "flyway_schema_history", "users", "auth_tokens", "auth_events", "outbox_events");
         assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class))
-                .isEqualTo(1);
+                .isEqualTo(2);
     }
 
     @Test

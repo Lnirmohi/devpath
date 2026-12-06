@@ -57,7 +57,8 @@ class PasswordHasherTest {
     }
 
     private static dev.devpath.identity.account.PasswordHasher newHasher(int permits, Duration wait) throws Exception {
-        var constructor = dev.devpath.identity.account.PasswordHasher.class.getDeclaredConstructor(int.class, Duration.class);
+        var constructor =
+                dev.devpath.identity.account.PasswordHasher.class.getDeclaredConstructor(int.class, Duration.class);
         constructor.setAccessible(true);
         return constructor.newInstance(permits, wait);
     }

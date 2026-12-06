@@ -50,11 +50,14 @@ class HibpBreachedPasswordsTest {
         var constructor = Class.forName("dev.devpath.identity.account.HibpBreachedPasswords")
                 .getDeclaredConstructor(String.class);
         constructor.setAccessible(true);
-        return (BreachedPasswords) constructor.newInstance("http://127.0.0.1:" + server.getAddress().getPort() + "/range/");
+        return (BreachedPasswords) constructor.newInstance(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/range/");
     }
 
     private static String sha1(String value) throws Exception {
-        return HexFormat.of().withUpperCase().formatHex(MessageDigest.getInstance("SHA-1").digest(value.getBytes(StandardCharsets.UTF_8)));
+        return HexFormat.of()
+                .withUpperCase()
+                .formatHex(MessageDigest.getInstance("SHA-1").digest(value.getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test

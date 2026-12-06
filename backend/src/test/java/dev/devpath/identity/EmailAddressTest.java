@@ -17,7 +17,18 @@ class EmailAddressTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {" ", "plain", "a@b", "@example.com", "a@@example.com", "a b@example.com", "a@exa mple.com", "a\n@example.com", "a@example.com\r\nBcc: x@y.zz"})
+    @ValueSource(
+            strings = {
+                " ",
+                "plain",
+                "a@b",
+                "@example.com",
+                "a@@example.com",
+                "a b@example.com",
+                "a@exa mple.com",
+                "a\n@example.com",
+                "a@example.com\r\nBcc: x@y.zz"
+            })
     void rejectsMalformed(String value) {
         assertThat(EmailAddress.normalize(value)).isEmpty();
     }

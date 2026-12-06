@@ -10,7 +10,8 @@ public final class EmailAddress {
     private static final int MAX_LENGTH = 254;
     // Deliberately plain: one @, a dotted domain, no whitespace or control characters. The verification email is the
     // real check.
-    private static final Pattern SHAPE = Pattern.compile("[^\\s@\\p{Cntrl}]{1,64}@[^\\s@\\p{Cntrl}]+\\.[^\\s@\\p{Cntrl}]{2,}");
+    private static final Pattern SHAPE =
+            Pattern.compile("[^\\s@\\p{Cntrl}]{1,64}@[^\\s@\\p{Cntrl}]+\\.[^\\s@\\p{Cntrl}]{2,}");
 
     private EmailAddress() {}
 
@@ -19,7 +20,9 @@ public final class EmailAddress {
             return Optional.empty();
         }
         String email = raw.strip().toLowerCase(Locale.ROOT);
-        if (email.length() < 3 || email.length() > MAX_LENGTH || !SHAPE.matcher(email).matches()) {
+        if (email.length() < 3
+                || email.length() > MAX_LENGTH
+                || !SHAPE.matcher(email).matches()) {
             return Optional.empty();
         }
         return Optional.of(email);

@@ -27,7 +27,8 @@ class HibpBreachedPasswords implements BreachedPasswords {
     private static final Logger log = LoggerFactory.getLogger(HibpBreachedPasswords.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+    private final HttpClient client =
+            HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
     private final String baseUrl;
 
     HibpBreachedPasswords(@Value("${devpath.hibp.base-url:https://api.pwnedpasswords.com/range/}") String baseUrl) {
