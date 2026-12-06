@@ -184,7 +184,7 @@ Agents build; you write the tickets, review every PR and merge. Each slice ends 
 
 - [ ] Linked to a ticket; meets every acceptance criterion
 - [ ] Unit and integration tests pass (Testcontainers for Postgres and Redis)
-- [ ] E2E test for the user-facing path (Playwright)
+- [ ] E2E test for the user-facing path (Playwright), in the frontend PR that delivers it ([ADR-0017](adr/0017-pull-request-scope.md))
 - [ ] Failure-mode tests for any bug from Engineering depth it touches
 - [ ] No new lint, type or security warnings
 - [ ] Keyboard and screen-reader check for new UI
