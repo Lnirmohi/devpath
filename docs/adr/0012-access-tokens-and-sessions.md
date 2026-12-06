@@ -19,7 +19,7 @@ The spec fixes the token shape. This ADR records the details needed to build it,
 
 **Refresh token**
 
-- Opaque, stored hashed, 14 days absolute, rotated on every use.
+- Opaque, stored hashed, rotated on every use. Lifetime: 30 days, renewed on use ([ADR-0018](0018-session-lifetime-csrf-and-login-rules.md); this was 14 days absolute).
 - Cookie `__Secure-refresh`, `Path=/api/auth`, `HttpOnly; Secure; SameSite=Strict`. The path is widened from the spec's `/api/auth/refresh` so logout also receives it. This rules out the `__Host-` prefix, which requires `Path=/`.
 - Replaying a used token outside the 10-second grace window revokes the whole family and session (already in the spec).
 
@@ -40,7 +40,7 @@ The spec fixes the token shape. This ADR records the details needed to build it,
 
 ## Consequences
 
-- The header name and exact Origin rules are not specified here; define them in the OpenAPI contract.
+- The header name and Origin rules are in [ADR-0018](0018-session-lifetime-csrf-and-login-rules.md).
 - The 10-minute window after revocation is accepted until Slice 2.
 - The secret rotation procedure is not yet decided.
 - The spec is updated for the cookie name and path.
