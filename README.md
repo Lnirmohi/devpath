@@ -42,7 +42,7 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 
 **While iterating**, run one test class (`./gradlew test --tests dev.devpath.identity.LoginIT`) and the full `build` once before pushing.
 
-**Faster integration tests (optional, per machine).** Add `testcontainers.reuse.enable=true` to `~/.testcontainers.properties`. Postgres and Redis then stay running between test runs, which roughly halves the full backend test time. CI is not affected. Containers keep their data, so after switching to a branch with different migrations, remove them: `docker rm -f $(docker ps -aq --filter ancestor=postgres:16-alpine --filter ancestor=redis:7-alpine)`. `backend/gradle.properties` turns on the Gradle build and configuration caches and caps the daemon's memory.
+**Faster integration tests (optional, per machine).** Add `testcontainers.reuse.enable=true` to `~/.testcontainers.properties`. Postgres and Redis then stay running between test runs, which roughly halves the full backend test time. CI is not affected. Containers keep their data, so a stale schema can appear after switching to a branch with different migrations. To avoid that, enable the repository's git hooks once: `git config core.hooksPath .githooks`. After a checkout or pull that changes migrations, they remove the reused containers automatically. To do it by hand, run `scripts/reset-test-containers.sh`; it targets Testcontainers' own label, so your Compose database is never touched. A rebase does not trigger the hooks, so run the script yourself if a rebase changed migrations. `backend/gradle.properties` turns on the Gradle build and configuration caches and caps the daemon's memory.
 
 ## API contract
 
