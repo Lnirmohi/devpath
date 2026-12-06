@@ -12,7 +12,10 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 // The URL is parsed even though the container's connection details replace its host and port.
-@SpringBootTest(properties = "spring.data.redis.url=redis://replaced-by-testcontainers:1")
+@SpringBootTest(properties = {
+            "spring.data.redis.url=redis://replaced-by-testcontainers:1",
+            "devpath.outbox.poller-enabled=false"
+        })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {}

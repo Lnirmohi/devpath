@@ -45,6 +45,22 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return response;
     }
 
+    @ExceptionHandler(RequestValidationException.class)
+    ProblemDetail invalid(RequestValidationException ex, HttpServletRequest request) {
+        ProblemDetail problem = Problems.of(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+        problem.setProperty("errors", ex.violations());
+        return problem;
+    }
+
+    @ExceptionHandler(ServiceBusyException.class)
+    ResponseEntity<ProblemDetail> busy(ServiceBusyException ex, HttpServletRequest request) {
+        ProblemDetail problem = Problems.of(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+        problem.setProperty("code", "SERVICE_BUSY");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "2")
+                .body(problem);
+    }
+
     /** Security exceptions are left to Spring Security, which turns them into 401 or 403. */
     @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
     void rethrow(RuntimeException ex) {

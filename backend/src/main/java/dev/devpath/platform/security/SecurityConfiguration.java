@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -31,6 +32,8 @@ class SecurityConfiguration {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
                     requests.requestMatchers("/actuator/health", "/actuator/health/**")
                             .permitAll();
+                    requests.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/verify-email")
+                            .permitAll();
                     // The built frontend is public (ADR-0009).
                     requests.requestMatchers(FrontendPaths::matches).permitAll();
                     if (apiDocs) {
@@ -39,6 +42,9 @@ class SecurityConfiguration {
                     }
                     requests.anyRequest().denyAll();
                 })
+                // No CSRF tokens (ADR-0012): JSON bodies cannot be sent cross-site without a CORS preflight,
+                // and cookie-based endpoints add an Origin and custom-header check when they arrive.
+                .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, ex) ->
