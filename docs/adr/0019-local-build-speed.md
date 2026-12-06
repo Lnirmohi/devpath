@@ -18,13 +18,13 @@ The dev machine has 8 GB of RAM, shared with Docker. The full backend build took
 
 | Option | For | Against |
 | --- | --- | --- |
-| Reuse containers (chosen) | Full test run about 110 s down to about 63 s | Data persists between runs; stale schema after switching branches |
+| Reuse containers (chosen) | Full test run about 110 s down to about 63 s | Data persists between runs; needs the hook or a manual reset after migration changes |
 | Cheaper Argon2 in tests | Less CPU and memory | Saves little (measured); touches security code |
 | Share one Postgres from Compose | No container start at all | Tests would depend on a hand-started service |
 | Bigger Gradle heap | Fewer slowdowns on large builds | Raises the risk of running out of memory next to Docker |
 
 ## Consequences
 
-- After changing branches with different migrations, remove the reused containers (command in the README).
+- Git hooks in `.githooks/` (enabled with `git config core.hooksPath .githooks`) remove the reused containers after a checkout or pull that changes migrations. They find containers by Testcontainers' label, because Compose uses the same image names. A rebase does not trigger them; `scripts/reset-test-containers.sh` does it by hand.
 - The configuration cache can break if a plugin stops supporting it. Remove the line in `gradle.properties` if that happens.
 - The remaining cost is Spring context startup. Tests that use different settings or profiles each pay for a separate context.
