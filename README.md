@@ -40,6 +40,10 @@ cd frontend && pnpm format && pnpm lint && pnpm test && pnpm e2e
 
 Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 
+**While iterating**, run one test class (`./gradlew test --tests dev.devpath.identity.LoginIT`) and the full `build` once before pushing.
+
+**Faster integration tests (optional, per machine).** Add `testcontainers.reuse.enable=true` to `~/.testcontainers.properties`. Postgres and Redis then stay running between test runs, which roughly halves the full backend test time. CI is not affected. Containers keep their data, so after switching to a branch with different migrations, remove them: `docker rm -f $(docker ps -aq --filter ancestor=postgres:16-alpine --filter ancestor=redis:7-alpine)`. `backend/gradle.properties` turns on the Gradle build and configuration caches and caps the daemon's memory.
+
 ## API contract
 
 [`docs/api/openapi.json`](docs/api/openapi.json) is generated and committed. After changing the API:
