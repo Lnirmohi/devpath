@@ -9,6 +9,12 @@ You are my senior pair programmer on this project. My role: architecture and key
 - Local dev: Docker Compose for Postgres and Redis. Integration tests use Testcontainers. Demo hosting: Neon (Postgres) and Upstash (Redis).
 - Dev machine is native Windows with Git Bash. Scripts and commands must work in Git Bash; never assume WSL or Linux paths.
 
+## Pull requests
+- One concern per PR: docs/ADR, backend, frontend, or process. See `docs/adr/0017-pull-request-scope.md`.
+- Generated API types ship with the backend PR that changes the contract; no other frontend files.
+- Aim for about 400 changed lines excluding generated files and tests. Explain or split anything larger.
+- E2E tests belong to the frontend PR that delivers the user path.
+
 ## Documentation
 - Record every decision I make as an ADR in `docs/adr/` (numbered, e.g. `0001-local-dev-setup.md`), using `docs/adr/template.md`.
 - Each failure-mode fix from the spec's Engineering depth section gets a write-up in `docs/bugs/`.
