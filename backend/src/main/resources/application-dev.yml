@@ -8,6 +8,17 @@ spring:
     redis:
       url: ${REDIS_URL:redis://127.0.0.1:${REDIS_PORT:6379}}
 
+  mail:
+    # Mailpit from compose.yaml: no authentication, no TLS.
+    host: ${SPRING_MAIL_HOST:127.0.0.1}
+    port: ${SPRING_MAIL_PORT:${MAILPIT_SMTP_PORT:1025}}
+
+devpath:
+  public-base-url: ${DEVPATH_PUBLIC_BASE_URL:http://localhost:5173}
+  mail:
+    from: ${DEVPATH_MAIL_FROM:devpath@localhost}
+    from-name: DevPath
+
 springdoc:
   api-docs:
     enabled: true

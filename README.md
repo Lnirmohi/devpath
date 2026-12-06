@@ -11,7 +11,7 @@ Docker Desktop (running), JDK 25, Node 24 and pnpm 12. Commands are for Git Bash
 ## Run locally
 
 ```bash
-docker compose up -d --wait            # Postgres 16 and Redis 7
+docker compose up -d --wait            # Postgres 16, Redis 7 and Mailpit
 cd backend && ./gradlew bootRun        # API on http://localhost:8080 (profiles api, worker, dev)
 ```
 
@@ -22,6 +22,10 @@ cd frontend && pnpm install && pnpm dev   # http://localhost:5173
 ```
 
 If port 5432 or 6379 is taken, set `POSTGRES_PORT` or `REDIS_PORT` before both Compose and `bootRun`.
+
+## Email
+
+Compose also starts [Mailpit](https://mailpit.axllent.org), which catches every email the app sends locally. Open the inbox at http://localhost:8025 (SMTP on port 1025). Override with `MAILPIT_UI_PORT` and `MAILPIT_SMTP_PORT`. Outside the dev profile, set the `SPRING_MAIL_*`, `DEVPATH_MAIL_FROM` and `DEVPATH_PUBLIC_BASE_URL` variables from [`.env.example`](.env.example).
 
 ## Check your work
 
@@ -56,4 +60,4 @@ The [`Dockerfile`](Dockerfile) builds the frontend into the Spring Boot applicat
 | `backend/` | Spring Boot modular monolith |
 | `frontend/` | React and TypeScript app |
 | `docs/` | Spec, decision records, API contract |
-| `compose.yaml` | Local Postgres and Redis |
+| `compose.yaml` | Local Postgres, Redis and Mailpit |
