@@ -10,8 +10,8 @@
 | `frontend/src/features/auth-pages/SignUpPage.tsx` | Form (React Hook Form with a Zod schema), result states |
 | `frontend/src/features/auth-pages/signUpSchema.ts` | Zod schema: email non-empty and at most 1000 characters; password 12 to 128 |
 | `frontend/src/features/auth-pages/VerifyEmailPage.tsx` | Reads the token, calls the API once, shows the result |
-| `frontend/src/components/ui/input.tsx`, `label.tsx` | shadcn-style form parts, tokens only |
-| `frontend/src/components/FormField.tsx` | Label, input, hint and error wired with `aria-describedby` and `aria-invalid` |
+| `frontend/src/components/ui/input.tsx` | shadcn-style input, tokens only |
+| `frontend/src/components/FormField.tsx` | Label (a plain `<label>`), input, hint and error wired with `aria-describedby` and `aria-invalid` |
 | `frontend/src/app/AppRoutes.tsx` | Adds `/sign-up` and `/verify-email` |
 | `frontend/e2e/sign-up.spec.ts` | E2E for both screens |
 
@@ -26,7 +26,7 @@ Success types come from `schema.d.ts` (generated, never hand-written). The contr
 | `POST /api/auth/register` | `{ email, password }` | 202 success. 400 with `errors[]` (fields `email`, `password`). 503 `SERVICE_BUSY` (with `Retry-After`): shown in the banner as "The service is busy. Please try again in a moment." |
 | `POST /api/auth/verify-email` | `{ token }` | 204 success. 400 `INVALID_TOKEN`. |
 
-Both are React Query mutations with no retry. Errors go through `applyProblem` and `toUserMessage` (merged in #15).
+Both are React Query mutations with no retry. Success is decided by the HTTP status, not by `error` being set, because a gateway error can have an empty body. Errors go through `applyProblem` and `toUserMessage` (merged in #15).
 
 ## 3. Sign-up behaviour
 
@@ -62,7 +62,7 @@ Crucial tests ([ADR-0020: frontend mocking and test scope](../adr/0020-frontend-
 - Schema: empty, 11 and 12 and 128 and 129 character passwords, 1001-character email.
 - Sign-up: successful flow shows the same screen; server field errors land on fields; double submit sends once; failure shows a reference; keyboard-only completion.
 - Verify: network failure then retry; success, `INVALID_TOKEN`, missing token, long token, StrictMode single call, token removed from the URL.
-- E2E: sign-up through the real API for the form path; verify with a mocked 204 and 400 (the email link cannot be read in CI).
+- E2E: the preview server has no backend, so sign-up answers `register` with a mocked 202 (a real-API case waits for CI to run the backend); verify with a mocked 204 and 400 (the email link cannot be read in CI).
 
 Non-crucial (visual variants of the form parts) go to `docs/backlog.md`.
 
