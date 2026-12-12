@@ -6,7 +6,10 @@
 # Check results come from `.conclusion // .state // .status`. A run in progress reports conclusion "" (not null, so
 # the fallback does not apply), which is why "" is counted as pending. SKIPPED and NEUTRAL are counted in none.
 # merge=BEHIND means the branch is behind main (`gh pr update-branch N`); BLOCKED usually means checks are pending.
+# shellcheck source=lib/clean.sh
 set -u
+set -f # no filename globbing of the argument list
+. "$(dirname "$0")/lib/clean.sh"
 if [ $# -eq 0 ]; then
   nums=$(gh pr list --author @me --state open --json number --jq '.[].number' 2>/dev/null)
 else
@@ -29,4 +32,4 @@ for n in $nums; do
       + " fail=\([$c[] | select(. == "FAILURE" or . == "ERROR" or . == "CANCELLED")] | length)"
       + " pending=\([$c[] | select(. == "" or . == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED")] | length)"' 2>/dev/null \
     || echo "#$n: could not read (no such PR, or a gh error)"
-done | tr -d '\000-\010\013-\037\177' # branch and label names come from GitHub; drop control characters
+done | clean # branch and label names come from GitHub

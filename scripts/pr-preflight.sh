@@ -4,6 +4,8 @@
 #   scripts/pr-preflight.sh /path/to/pr.diff   also saves `git diff origin/main...HEAD` there (for the reviewer)
 # The gated-path list is read from the gate workflow on origin/main, so this shows what the real gate will do.
 set -u
+# shellcheck source=lib/clean.sh
+. "$(dirname "$0")/lib/clean.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 git fetch -q origin main 2>/dev/null || echo "WARNING: could not fetch origin/main; the numbers below use a stale copy"
 base=origin/main
@@ -12,8 +14,8 @@ branch=$(git branch --show-current)
 [ -n "${1:-}" ] && git diff "$base...HEAD" >"$1"
 
 # Paths that were added or changed, plus the old path of deleted or renamed files.
-changed=$(git diff --name-status -M "$base...HEAD" | awk -F'\t' '{ for (i = 2; i <= NF; i++) print $i }')
-removed=$(git diff --name-status -M "$base...HEAD" | awk -F'\t' '$1 == "D" { print $2 } $1 ~ /^R/ { print $2 }')
+changed=$(git -c core.quotepath=off diff --name-status -M "$base...HEAD" | awk -F'\t' '{ for (i = 2; i <= NF; i++) print $i }')
+removed=$(git -c core.quotepath=off diff --name-status -M "$base...HEAD" | awk -F'\t' '$1 == "D" { print $2 } $1 ~ /^R/ { print $2 }')
 files=$(echo "$changed" | grep -c .)
 
 # The gate's own patterns, taken from the workflow as it is on origin/main (the gate runs from the base branch).
@@ -31,18 +33,21 @@ skip="${tests:-@@none@@}|(^|/)schema\.d\.ts$|(^|/)openapi\.json$|(^|/)pnpm-lock\
 lines=0
 while IFS=$'\t' read -r add del path; do
   [ "$add" = "-" ] && continue
-  echo "$path" | grep -Eq "$skip" && continue
+  printf '%s
+' "$path" | grep -Eiq "$skip" && continue
   lines=$((lines + add + del))
-done < <(git diff --numstat "$base...HEAD")
+done < <(git -c core.quotepath=off diff --numstat "$base...HEAD")
 all=$(git diff --shortstat "$base...HEAD" | sed 's/^ *//')
 
 reasons=""
 if [ -z "$gated" ]; then
   reasons="could not read the gate from origin/main"
 else
-  hit=$(echo "$changed" | grep -E "$gated" | head -3 | tr '\n' ' ')
+  hit=$(printf '%s
+' "$changed" | grep -Ei "$gated" | head -3 | tr '\n' ' ')
   [ -n "$hit" ] && reasons="gated path(s): $hit"
-  echo "$removed" | grep -Eq "$tests" 2>/dev/null && reasons="${reasons:+$reasons; }deletes or moves a test file"
+  printf '%s
+' "$removed" | grep -Eiq "$tests" 2>/dev/null && reasons="${reasons:+$reasons; }deletes or moves a test file"
 fi
 [ "$files" -eq 0 ] && reasons="no changes against $base"
 
@@ -54,4 +59,4 @@ if [ -n "$reasons" ]; then echo "gate by path: needs-architect ($reasons)"; else
 sides=$(VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>/dev/null | sed 's/^verify would check: //')
 echo "verify.sh would check: ${sides:-nothing}"
 echo "title format: TAG - feature name (BE, FE, DOCS, PROC)"
-} | tr -d '\000-\010\013-\037\177'
+} | clean

@@ -15,7 +15,22 @@ case "$url" in
   http://* | https://*) ;;
   *) echo "demo-check: the URL must start with http:// or https://" >&2; exit 2 ;;
 esac
-case "$url" in *[!A-Za-z0-9._~:/?\&=%@+,-]*) echo "demo-check: the URL has unexpected characters" >&2; exit 2 ;; esac
+# Letters, digits and . _ ~ : / - only: no credentials (@), query string, spaces, quotes or shell characters.
+case "$url" in *[!A-Za-z0-9._~:/-]*) echo "demo-check: the URL may only contain letters, digits and . _ ~ : / -" >&2; exit 2 ;; esac
+# A hosted demo is a public name. Loopback, private and numeric hosts are refused so this probe cannot be pointed at
+# internal services (set DEMO_ALLOW_LOCAL=1 to test against a local server).
+host=${url#*://}
+host=${host%%/*}
+host=${host%%:*}
+if [ -z "${DEMO_ALLOW_LOCAL:-}" ]; then
+  case "$host" in
+    localhost | *.localhost | *.local | *.internal) echo "demo-check: local hosts are refused" >&2; exit 2 ;;
+  esac
+  case "$host" in
+    *[!0-9.]*) ;;
+    *) echo "demo-check: numeric (IP) hosts are refused" >&2; exit 2 ;;
+  esac
+fi
 
 status() { # prints just the HTTP status code of a request; empty if no answer
   curl -s -m 40 -o /dev/null -D - "$@" 2>/dev/null | sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p'

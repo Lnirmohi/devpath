@@ -53,6 +53,12 @@ must_gate=(
   .github/workflows/gate.yml
   scripts/verify.sh
   scripts/test-harness.sh
+  .Claude/settings.json
+  .GitHub/workflows/ci.yml
+  Scripts/verify.sh
+  claude.md
+  .GITHOOKS/post-checkout
+  DOCS/ADR/0099-x.md
   scripts/reset-test-containers.sh
   scripts/anything-new.sh
   .githooks/post-checkout
@@ -90,10 +96,10 @@ must_not_gate=(
   backend/gradlew.txt
 )
 for p in "${must_gate[@]}"; do
-  if echo "$p" | grep -Eq "$gated"; then ok "gated: $p"; else bad "should be gated but is not: $p"; fi
+  if echo "$p" | grep -Eiq "$gated"; then ok "gated: $p"; else bad "should be gated but is not: $p"; fi
 done
 for p in "${must_not_gate[@]}"; do
-  if echo "$p" | grep -Eq "$gated"; then bad "should NOT be gated but is: $p"; else ok "not gated: $p"; fi
+  if echo "$p" | grep -Eiq "$gated"; then bad "should NOT be gated but is: $p"; else ok "not gated: $p"; fi
 done
 
 deleted_tests=(
@@ -115,10 +121,10 @@ not_tests=(
   frontend/src/contest.ts
 )
 for p in "${deleted_tests[@]}"; do
-  if echo "$p" | grep -Eq "$tests"; then ok "test file: $p"; else bad "should count as a test file but does not: $p"; fi
+  if echo "$p" | grep -Eiq "$tests"; then ok "test file: $p"; else bad "should count as a test file but does not: $p"; fi
 done
 for p in "${not_tests[@]}"; do
-  if echo "$p" | grep -Eq "$tests"; then bad "should NOT count as a test file but does: $p"; else ok "not a test file: $p"; fi
+  if echo "$p" | grep -Eiq "$tests"; then bad "should NOT count as a test file but does: $p"; else ok "not a test file: $p"; fi
 done
 
 # --- 2. The gate script itself, run against a fake `gh` that records every call ---
@@ -161,7 +167,7 @@ run_gate() {
   shift 2
   : >"$work/gh.log"
   env PATH="$work/bin:$PATH" GH_LOG="$work/gh.log" GH_REPO=o/r PR=7 AUTHOR=owner OWNER=owner FROM_FORK=false \
-    DRAFT=false FAKE_FILES="$files" "$@" bash --noprofile --norc -eo pipefail "$work/gate-run.sh" >"$work/gate.out" 2>&1
+    DRAFT=false FAKE_FILES="$files" "$@" bash --noprofile --norc -eo pipefail "${gate_script:-$work/gate-run.sh}" >"$work/gate.out" 2>&1
   code=$?
   log=$(cat "$work/gh.log")
   : "$label"
@@ -238,28 +244,66 @@ else
   echo "skip  gate: removed-files filter (jq is not installed here; CI runs it)"
 fi
 
+# A broken path pattern makes grep exit with an error; the gate must fail and switch auto-merge off, not treat the PR as ungated.
+sed "s/^gated='^(backend/gated='^((backend/" "$work/gate-run.sh" >"$work/gate-bad.sh"
+gate_script="$work/gate-bad.sh" run_gate bad-pattern "README.md"
+if [ $code -ne 0 ] && did "--disable-auto" && ! did "--auto --squash"; then ok "gate: a broken path pattern fails closed (auto-merge off, job fails)"; else bad "gate: broken pattern handling (exit $code)"; fi
+
 # --- 3. Every script parses; the status utilities fail the way their documentation says ---
 for f in scripts/*.sh .githooks/*; do
   bash -n "$f" 2>/dev/null && ok "parses: $f" || bad "syntax error in $f"
 done
-DEMO_URL=http://127.0.0.1:9 bash scripts/demo-check.sh >"$work/demo.out" 2>&1
+DEMO_ALLOW_LOCAL=1 DEMO_URL=http://127.0.0.1:9 bash scripts/demo-check.sh >"$work/demo.out" 2>&1
 [ $? -eq 1 ] && grep -q "no answer within 40s" "$work/demo.out" && ok "demo-check: an unreachable demo exits 1 with one line" || bad "demo-check: unreachable case"
+for u in 'https://user:pw@x.example' 'https://x.example/a?b=c' 'http://127.0.0.1' 'http://169.254.169.254/latest' 'http://localhost:8080' 'http://2130706433' 'https://x.example/%24'; do
+  bash scripts/demo-check.sh "$u" >/dev/null 2>&1
+  [ $? -eq 2 ] && ok "security: demo-check refuses $u" || bad "demo-check accepted $u"
+done
 env -u DEMO_URL bash scripts/demo-check.sh >/dev/null 2>&1
 [ $? -eq 2 ] && ok "demo-check: no URL exits 2" || bad "demo-check: missing URL did not exit 2"
 
 # --- 3b. Security regressions: no code from data, and hostile arguments are refused ---
-# No script may run text as code. (The pattern is built from pieces so this file does not match itself.)
-evalpat='(^|[[:space:];&|(])ev'"al"'[[:space:]]'
+# No script may run text as code. (Patterns are built from pieces so this file does not match itself.)
+evalpat='(^|[[:space:];&|(])ev'"al"'[[:space:]]|(bash|sh)[[:space:]]+-c[[:space:]]|(source|\.)[[:space:]]+<\('
 if grep -nE "$evalpat" scripts/*.sh scripts/lib/*.sh .githooks/* >"$work/eval.out" 2>&1; then
-  bad "a script uses dynamic evaluation: $(head -1 "$work/eval.out")"
+  bad "a script runs text as code: $(head -1 "$work/eval.out")"
 else
-  ok "security: no script uses dynamic evaluation of text"
+  ok "security: no script runs text as code"
 fi
-# The workflows pass event data through env, never by pasting an expression into a run block.
-inject=$(for f in .github/workflows/*.yml; do
-  awk -v f="$f" '/^ +run:/ { r = 1; next } r && /^ {6}- |^ {4}[a-z-]+:/ { r = 0 } r && /\$\{\{/ { print f ": " $0 }' "$f"
-done)
+# The workflows pass event data through env, never by pasting an expression into a run block. The scanner covers
+# inline `run: ...`, the `- run:` step form and block scalars, and `script:` blocks. It is a tripwire, not a proof.
+cat >"$work/scan.awk" <<'AWK'
+function indent(s) { match(s, /^ */); return RLENGTH }
+/^ *(- )?(run|script):/ {
+  r = 0
+  if ($0 ~ /\$\{\{/) print f ": " $0
+  if ($0 ~ /(run|script): *[|>][-+]?[ ]*$/) { r = 1; ki = indent($0) + ($0 ~ /^ *- / ? 2 : 0) }
+  next
+}
+r && $0 !~ /^ *$/ { if (indent($0) <= ki) { r = 0 } else if ($0 ~ /\$\{\{/) print f ": " $0 }
+AWK
+scan_workflow() { awk -v f="$1" -f "$work/scan.awk" "$1"; }
+printf '%s\n' 'jobs:' '  a:' '    steps:' '      - run: echo "${{ github.event.pull_request.title }}"' \
+  '      - name: b' '        run: echo "${{ github.head_ref }}"' '      - name: c' '        run: |' \
+  '          echo ok' '          echo "${{ github.event.comment.body }}"' '      - name: d' '        env:' \
+  '          SAFE: ${{ github.token }}' '        run: echo "$SAFE"' >"$work/bad.yml"
+n_bad=$(scan_workflow "$work/bad.yml" | wc -l)
+[ "$n_bad" -eq 3 ] && ok "security: the workflow scanner finds all three injection forms in a bad sample" || bad "workflow scanner found $n_bad of 3 injections in the bad sample"
+inject=$(for f in .github/workflows/*.yml .github/workflows/*.yaml; do [ -f "$f" ] && scan_workflow "$f"; done)
 [ -z "$inject" ] && ok "security: no workflow run block pastes a \${{ }} expression" || bad "workflow run block uses an expression: $inject"
+# The gate's pattern lines are all single-quoted assignments, so none was silently skipped by the reader.
+n_all=$(grep -cE "^ +gated\+?=" .github/workflows/gate.yml)
+n_read=$(grep -cE "^ +gated\+?='.*'$" .github/workflows/gate.yml)
+[ "$n_all" -eq "$n_read" ] && ok "security: every gated pattern line is read ($n_read of $n_all)" || bad "the pattern reader skipped a gated line ($n_read of $n_all)"
+# No stray control or non-ASCII bytes in anything that runs: a script written through a layer that mangles escapes
+# can end up with raw NUL or escape bytes. The one intentional exception is the failure markers in verify.sh.
+stray=$(LC_ALL=C grep -nE '[^[:print:][:space:]]' scripts/*.sh scripts/lib/*.sh .github/workflows/*.yml .githooks/* 2>/dev/null | grep -v 'What went wrong')
+[ -z "$stray" ] && ok "security: no stray control or non-ASCII bytes in scripts, hooks and workflows" || bad "stray bytes found: $(echo "$stray" | head -2 | cut -c1-80)"
+# clean() strips escape sequences, bidi overrides, non-ASCII and over-long lines.
+. scripts/lib/clean.sh
+cleaned=$(printf 'a\033[2Jb\xe2\x80\xaec\xc2\x9bd\n' | clean)
+[ "$cleaned" = 'a[2Jbcd' ] && ok "security: clean() strips escapes, bidi and C1 controls" || bad "clean() output was: $cleaned"
+[ "$(printf '%0400d\n' 0 | clean | wc -c)" -le 201 ] && ok "security: clean() caps line length" || bad "clean() did not cap line length"
 # The pattern reader returns whole patterns.
 case "$gated" in '^('*')') ok "security: gated pattern is read whole, without evaluation" ;; *) bad "gated pattern looks wrong: $gated" ;; esac
 # Hostile arguments are data, not commands or options.
