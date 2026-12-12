@@ -54,12 +54,12 @@ flowchart LR
 ## 6. Out of scope
 
 - Sign-in, forgot password and the devices screen (later PRs).
-- A dedicated "Resend verification email" button: not decided ([ADR-0018](../adr/0018-session-lifetime-csrf-and-login-rules.md)). Signing up again with the same unverified address already sends a fresh link.
+- A dedicated "Resend verification email" button: out of scope for now ([ADR-0024](../adr/0024-resend-verification-via-repeat-sign-up.md)). Signing up again with the same unverified address already sends a fresh link.
 - Password strength meters.
 
 ## 7. Open questions
 
-- Re-submitting the sign-up form is a de facto resend: the server sends a new verification link for an unverified address, but at most one email of a kind per account every 5 minutes. A repeat inside that window sends nothing and looks identical. The "Check your email" text therefore says: "Nothing arrived? Check spam, or wait 5 minutes and sign up again."
+- Re-submitting the sign-up form is a de facto resend: the server sends a new verification link for an unverified address, but at most one email of a kind per account every 5 minutes. A repeat inside that window sends nothing and looks identical. The "Check your email" text therefore says: "Nothing arrived? Check spam, or wait 5 minutes and sign up again with the same details."
 - Decided: no dedicated resend button for now; repeat sign-up is the path ([ADR-0024](../adr/0024-resend-verification-via-repeat-sign-up.md)).
 
 ## 8. Glossary

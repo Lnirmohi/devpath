@@ -5,7 +5,7 @@
 
 ## Context
 
-ADR-0018 left a dedicated "resend verification email" path undecided. The server already sends a fresh verification link when an unverified address signs up again, limited to one email of a kind per account every 5 minutes.
+[ADR-0018](0018-session-lifetime-csrf-and-login-rules.md) left a dedicated "resend verification email" path undecided. The server already sends a fresh verification link when an unverified address signs up again, limited to one email of a kind per account every 5 minutes.
 
 ## Decision
 
@@ -20,5 +20,7 @@ No dedicated resend button or endpoint for now. A person who did not get the ema
 
 ## Consequences
 
+- A repeat sign-up does not change the stored account: the new password is discarded. The screen text says to sign up again "with the same details" so nobody thinks a password was changed.
+- The 5-minute window is counted from the last request, not from delivery, so a delayed email may still block an early retry.
 - A repeat sign-up inside the 5-minute window sends nothing and looks identical, so the screen text carries the 5-minute hint.
 - A dedicated resend can be added later without changing sign-up.
