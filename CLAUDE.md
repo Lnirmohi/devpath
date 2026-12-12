@@ -15,6 +15,8 @@ You are my senior pair programmer on this project. My role: architecture and key
 - Aim for about 400 changed lines excluding generated files and tests. Explain or split anything larger.
 - E2E tests belong to the frontend PR that delivers the user path.
 - PR title format: `TAG - feature name`. Tags: `BE` backend, `FE` frontend, `DOCS` docs/ADR, `PROC` process/CI. Example: `BE - Login and sessions`.
+- Before opening any PR, run the reviewer subagent on the diff (save it with `git diff origin/main...HEAD` to a file and pass the path). Fix all BLOCKERs and SHOULD-FIXes, then re-run until it returns no BLOCKERs. Include its final report in the PR description.
+- Before saying work is done, `scripts/verify.sh` must pass (the Stop hook runs it for you). Never skip or work around it.
 
 ## Documentation
 - Record every decision I make as an ADR in `docs/adr/` (numbered, e.g. `0001-local-dev-setup.md`), using `docs/adr/template.md`.
@@ -29,6 +31,7 @@ You are my senior pair programmer on this project. My role: architecture and key
 - API contract / endpoint design
 - Anything affecting security or auth
 - Trade-offs that are hard to reverse later (caching strategy, deployment model, state management approach)
+- Anything that weakens or bypasses a check: `scripts/verify.sh`, `.claude/**`, `.github/**`, the reviewer, required checks, or the `needs-architect` gating. These files are gated on purpose; changes to them need approval.
 
 ## Approved stack
 - Dependencies listed in the spec's stack table are pre-approved. Use them without asking.

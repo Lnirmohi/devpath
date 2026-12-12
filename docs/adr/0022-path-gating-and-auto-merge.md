@@ -1,0 +1,46 @@
+# ADR-0022: Path-based gating and auto-merge
+
+- **Status:** Accepted
+- **Date:** 2026-12-12
+
+## Context
+
+The architect wants to review only the PRs that carry architectural or security risk, and let the rest merge once checks pass.
+
+## Decision
+
+- CI (`ci.yml`) already runs the full suite on every PR. It gains a `harness` job (runs `scripts/test-harness.sh`) and a job `all-checks` that succeeds only if backend, frontend, dependency-check, image and harness all succeed. `all-checks` is the one stable name to require.
+- `.github/workflows/gate.yml` labels a PR `needs-architect` when it changes any of:
+  - database migrations;
+  - Spring Security and identity code, main and test (`platform/security`, `identity`);
+  - Spring configuration (`application*.yml`, `.yaml`, `.properties`);
+  - the OpenAPI spec;
+  - dependency files (`build.gradle.kts`, `settings.gradle.kts`, `backend/gradle/`, `frontend/package.json`, `frontend/pnpm-lock.yaml`);
+  - the harness: `CLAUDE.md`, `.claude/**`, `.github/**`, `scripts/verify.sh`, `scripts/test-harness.sh`.
+- "Waits for the architect" means auto-merge is switched off for that PR, so only a person merges it. It is not an approval requirement; with one writer on the repository that is enough.
+- Any other PR gets `gh pr merge --auto --squash`, which merges when the required checks pass. Drafts are skipped.
+- The gate fails closed. On a gated PR it switches auto-merge off and then reads the PR to confirm it is off, before labeling; if it is still on, the job fails. Any other error switches auto-merge off again before the job fails. On an eligible PR nothing is switched off first; a new push resets the PR's checks and the gate finishes in seconds, so there is no window. Making the `gate` check required adds a second layer.
+- A PR with 3000 or more changed files is gated, because the files API lists at most 3000.
+- `scripts/test-harness.sh` runs the gate's real script against a fake `gh` (gated, ungated, still-armed, API failure, non-owner, fork, huge and draft PRs).
+- The workflow needs `contents: write` and `pull-requests: write` because `gh pr merge --auto` needs both. It never checks out PR code.
+- A PR not authored by the repository owner, or from a fork, is treated as gated, because this repository is public.
+- The workflow uses `pull_request_target` and never checks out PR code. It runs from `main`, so a PR cannot edit it to skip its own gate. It reads only the changed-file list through the API.
+- Repository settings (branch protection, required checks, allow auto-merge) are changed by the architect, not by the agent.
+
+## Options considered
+
+| Option | For | Against |
+| --- | --- | --- |
+| `pull_request_target` reading the file list (chosen) | A PR cannot weaken its own gate | Needs care never to check out PR code |
+| `pull_request` workflow | Simpler | The PR's own copy of the workflow runs, so it could remove its own label |
+| `actions/labeler` | Declarative | A new third-party action to approve |
+| Label by hand | No workflow | Easy to forget |
+
+## Consequences
+
+- Test files under `identity` and `platform/security` are gated, so weakening a security test needs approval. ADR and docs paths are not gated; a docs PR that records a security decision can auto-merge. Say if `docs/adr/**` and `docs/security.md` should be added.
+- Auto-merge needs the repository setting and a required check, or GitHub refuses it. Merges made by the Actions token may not start the `push` workflow on `main`; check after the first auto-merge.
+- The gate creates the `needs-architect` label itself if it is missing. The repository settings in the README ("One-time repository setup") must be done by the architect.
+- Removing the `needs-architect` label by hand is undone by the next run of the gate.
+- The `gh pr merge --auto` permissions were set from GitHub's documented example and have not been proven on a real PR. Check the first run.
+- Paths a reviewer suggested adding, **not** added because the list is the architect's decision: `.githooks/**`, `scripts/**`, `Dockerfile`, `backend/gradlew`, `backend/gradle.properties`, `backend/src/test/resources/`. A PR touching only those can auto-merge today.

@@ -1,0 +1,89 @@
+name: Gate
+
+# Decides who reviews a pull request, and enables auto-merge for the ones that need no architect.
+#
+# Runs on pull_request_target so the workflow comes from the base branch: a PR cannot edit this file to
+# skip its own gate. For the same reason it never checks out or runs code from the PR; it only reads the
+# list of changed files through the API.
+#
+# Fails closed: on a gated PR it switches auto-merge off and confirms it is off before labeling, and any error
+# switches it off again before the job fails.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled]
+    branches: [main]
+
+# contents: write is needed by `gh pr merge --auto`; no PR code is ever checked out in this workflow.
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      OWNER: ${{ github.repository_owner }}
+      FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+      DRAFT: ${{ github.event.pull_request.draft }}
+    steps:
+      - name: Label, then enable or disable auto-merge
+        run: |
+          set -eu
+
+          # Switches auto-merge off and checks that it really is off. The disable call may fail harmlessly when
+          # auto-merge was never on, so its exit code is ignored and the PR's state is read instead.
+          ensure_auto_merge_off() {
+            gh pr merge "$PR" --disable-auto 2>/dev/null || true
+            if [ -n "$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest // empty')" ]; then
+              echo "auto-merge is still enabled"
+              return 1
+            fi
+          }
+          # Fail closed: any error switches auto-merge off before the job fails.
+          trap 'echo "gate failed; switching auto-merge off"; ensure_auto_merge_off || true' ERR
+
+          # Changed paths, including the old path of a rename.
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          changed=$(gh pr view "$PR" --json changedFiles --jq .changedFiles)
+
+          # Areas that need the architect (see docs/adr/0022-path-gating-and-auto-merge.md).
+          # scripts/test-harness.sh runs this exact list against sample paths; keep the `gated` lines in this shape.
+          gated='^(backend/src/main/resources/db/migration/'
+          gated+='|backend/src/(main|test)/java/dev/devpath/(platform/security|identity)/'
+          gated+='|backend/src/main/resources/application[^/]*\.(ya?ml|properties)$'
+          gated+='|docs/api/openapi\.json$'
+          gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|frontend/package\.json$|frontend/pnpm-lock\.yaml$'
+          gated+='|CLAUDE\.md$|\.claude/|\.github/|scripts/(verify|test-harness)\.sh$)'
+
+          reason=""
+          if echo "$files" | grep -Eq "$gated"; then reason="touches a gated path"; fi
+          # The files API lists at most 3000 files; beyond that a gated path could be hidden.
+          if [ "$changed" -ge 3000 ]; then reason="${reason:+$reason; }too many changed files to inspect"; fi
+          if [ "$FROM_FORK" = "true" ] || [ "$AUTHOR" != "$OWNER" ]; then reason="${reason:+$reason; }not authored by the repository owner on a branch of this repository"; fi
+
+          if [ -n "$reason" ]; then
+            echo "needs-architect: $reason"
+            ensure_auto_merge_off
+            gh label create needs-architect --color B60205 --description "Touches a gated area; the architect reviews and merges" 2>/dev/null || true
+            gh pr edit "$PR" --add-label needs-architect
+            exit 0
+          fi
+
+          echo "no gated paths: eligible for auto-merge"
+          gh pr edit "$PR" --remove-label needs-architect 2>/dev/null || true
+          if [ "$DRAFT" = "true" ]; then
+            echo "draft: auto-merge not enabled"
+            ensure_auto_merge_off
+            exit 0
+          fi
+          # Merges only once the required checks pass; if the repository has none, GitHub refuses rather than merging at once.
+          gh pr merge "$PR" --auto --squash

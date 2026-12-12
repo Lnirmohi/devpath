@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Tests the quality harness itself: the gated-path list and the gate logic in .github/workflows/gate.yml,
+# and scripts/verify.sh. Runs in Git Bash and in CI (ci.yml job "harness"). Exit 0 when every check passes.
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+fails=0
+ok() { echo "ok    $1"; }
+bad() { echo "FAIL  $1"; fails=$((fails + 1)); }
+
+work=$(mktemp -d)
+saved=$(mktemp -d)
+mkdir -p .claude
+# Put back any state files of the developer's own verify runs, even if this script is interrupted.
+cleanup() {
+  rm -f .claude/.verify-blocked .claude/.verify-pass-frontend
+  for f in "$saved"/.verify-*; do [ -f "$f" ] && mv "$f" .claude/; done
+  rm -rf "$work" "$saved"
+}
+trap cleanup EXIT
+for f in .claude/.verify-pass-frontend .claude/.verify-blocked; do [ -f "$f" ] && mv "$f" "$saved/"; done
+
+# --- 1. The gated-path regex, taken straight from gate.yml so the test cannot drift from it ---
+eval "$(grep -E "^ +gated\+?=" .github/workflows/gate.yml | sed 's/^ *//')"
+[ -n "${gated:-}" ] || { echo "FAIL  could not read the gated list from gate.yml"; exit 1; }
+
+must_gate=(
+  backend/src/main/resources/db/migration/V4__x.sql
+  backend/src/main/java/dev/devpath/platform/security/SecurityConfiguration.java
+  backend/src/main/java/dev/devpath/identity/web/AuthController.java
+  backend/src/test/java/dev/devpath/identity/LoginIT.java
+  backend/src/test/java/dev/devpath/platform/security/AnyTest.java
+  backend/src/main/resources/application.yml
+  backend/src/main/resources/application-dev.yml
+  backend/src/main/resources/application-prod.properties
+  docs/api/openapi.json
+  backend/build.gradle.kts
+  backend/settings.gradle.kts
+  settings.gradle.kts
+  backend/gradle/wrapper/gradle-wrapper.properties
+  frontend/package.json
+  frontend/pnpm-lock.yaml
+  CLAUDE.md
+  .claude/settings.json
+  .claude/agents/reviewer.md
+  .github/workflows/ci.yml
+  .github/workflows/gate.yml
+  scripts/verify.sh
+  scripts/test-harness.sh
+)
+must_not_gate=(
+  README.md
+  docs/design/login-and-sessions-hld.md
+  docs/adr/0023-anything.md
+  docs/security.md
+  frontend/src/App.tsx
+  frontend/src/api/schema.d.ts
+  backend/src/main/java/dev/devpath/platform/outbox/OutboxProcessor.java
+  backend/src/main/java/dev/devpath/platform/mail/EmailTemplates.java
+  backend/src/test/java/dev/devpath/platform/mail/EmailTemplatesTest.java
+  scripts/reset-test-containers.sh
+  somewhere/CLAUDE.md.bak/notes.txt
+)
+for p in "${must_gate[@]}"; do
+  if echo "$p" | grep -Eq "$gated"; then ok "gated: $p"; else bad "should be gated but is not: $p"; fi
+done
+for p in "${must_not_gate[@]}"; do
+  if echo "$p" | grep -Eq "$gated"; then bad "should NOT be gated but is: $p"; else ok "not gated: $p"; fi
+done
+
+# --- 2. The gate script itself, run against a fake `gh` that records every call ---
+# The script is the `run:` block of gate.yml with its 10-space indent removed.
+awk 'f { sub(/^          /, ""); print } /^        run: \|$/ { f = 1 }' .github/workflows/gate.yml >"$work/gate-run.sh"
+mkdir "$work/bin"
+cat >"$work/bin/gh" <<'SH'
+#!/bin/sh
+echo "$*" >>"$GH_LOG"
+case "$1" in
+  api) [ "${FAKE_API_FAIL:-}" = 1 ] && exit 1; printf '%s\n' "$FAKE_FILES"; exit 0 ;;
+  pr)
+    case "$2" in
+      view)
+        case "$*" in
+          *changedFiles*) echo "${FAKE_CHANGED:-3}" ;;
+          *autoMergeRequest*) printf '%s' "${FAKE_ARMED:-}" ;;
+        esac
+        exit 0 ;;
+      merge) [ "${FAKE_DISABLE_FAILS:-}" = 1 ] && case "$*" in *--disable-auto*) exit 1 ;; esac
+        exit 0 ;;
+    esac ;;
+esac
+exit 0
+SH
+chmod +x "$work/bin/gh"
+
+# run_gate <label> <files> [VAR=value ...]: runs the gate script; sets $code and $log.
+run_gate() {
+  local label=$1 files=$2
+  shift 2
+  : >"$work/gh.log"
+  env PATH="$work/bin:$PATH" GH_LOG="$work/gh.log" GH_REPO=o/r PR=7 AUTHOR=owner OWNER=owner FROM_FORK=false \
+    DRAFT=false FAKE_FILES="$files" "$@" bash -eo pipefail "$work/gate-run.sh" >"$work/gate.out" 2>&1
+  code=$?
+  log=$(cat "$work/gh.log")
+  : "$label"
+}
+did() { echo "$log" | grep -qF -- "$1"; }
+line_of() { echo "$log" | grep -nF -- "$1" | head -1 | cut -d: -f1; }
+
+run_gate gated "backend/src/main/resources/db/migration/V9__x.sql"
+if [ $code -eq 0 ] && did "pr edit 7 --add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a gated PR is labeled and not auto-merged"; else bad "gate: gated PR handling (exit $code)"; fi
+if [ "$(line_of "pr merge 7 --disable-auto")" -lt "$(line_of "pr edit 7 --add-label")" ] 2>/dev/null; then ok "gate: auto-merge is switched off before the label is added"; else bad "gate: auto-merge was not switched off before labeling"; fi
+
+run_gate ungated "README.md"
+if [ $code -eq 0 ] && did "pr merge 7 --auto --squash" && ! did "--add-label"; then ok "gate: an ungated PR gets auto-merge and no label"; else bad "gate: ungated PR handling (exit $code)"; fi
+
+run_gate armed "backend/src/main/resources/db/migration/V9__x.sql" FAKE_ARMED=yes
+[ $code -ne 0 ] && ok "gate: fails when auto-merge is still on after trying to disable it" || bad "gate: stayed green with auto-merge still on"
+
+run_gate disable-fails "backend/src/main/resources/db/migration/V9__x.sql" FAKE_DISABLE_FAILS=1
+[ $code -eq 0 ] && ok "gate: a failing disable call is fine when auto-merge is off" || bad "gate: failed although auto-merge was off"
+
+run_gate api-down "README.md" FAKE_API_FAIL=1
+if [ $code -ne 0 ] && did "--disable-auto" && ! did "--auto --squash"; then ok "gate: if the file list cannot be read it fails and switches auto-merge off"; else bad "gate: API failure handling (exit $code)"; fi
+
+run_gate stranger "README.md" AUTHOR=mallory
+if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a PR from another author is gated"; else bad "gate: other author not gated"; fi
+
+run_gate fork "README.md" FROM_FORK=true
+if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a PR from a fork is gated"; else bad "gate: fork not gated"; fi
+
+run_gate huge "README.md" FAKE_CHANGED=3000
+if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a PR with 3000 or more files is gated"; else bad "gate: huge PR not gated"; fi
+
+run_gate draft "README.md" DRAFT=true
+if [ $code -eq 0 ] && ! did "--auto --squash" && ! did "--add-label"; then ok "gate: a draft PR does not get auto-merge"; else bad "gate: draft handling"; fi
+
+# --- 3. scripts/verify.sh ---
+out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>&1)
+[ "$out" = "verify would check: backend frontend" ] && ok "verify: dry run lists the forced sides" || bad "verify: dry run output was: $out"
+
+VERIFY_SIDES=bogus bash scripts/verify.sh >/dev/null 2>&1
+[ $? -eq 2 ] && ok "verify: an unknown side exits 2" || bad "verify: an unknown side did not exit 2"
+
+# A failure blocks (exit 2) up to the limit, then is let through (exit 0). A fake pnpm that always fails stands in
+# for a real failure, so this needs no Docker, Node or build.
+printf '#!/bin/sh\necho "AssertionError: forced failure"\nexit 1\n' >"$work/bin/pnpm"
+chmod +x "$work/bin/pnpm"
+codes=""
+for _ in 1 2 3; do
+  PATH="$work/bin:$PATH" VERIFY_SIDES=frontend VERIFY_MAX_BLOCKS=2 bash scripts/verify.sh >"$work/v.out" 2>&1
+  codes="$codes $?"
+done
+[ "$codes" = " 2 2 0" ] && ok "verify: a repeated failure blocks twice, then is let through (exit codes:$codes)" || bad "verify: loop guard exit codes were:$codes (expected  2 2 0)"
+grep -q "NOT verified" "$work/v.out" && ok "verify: the let-through run says the work is not verified" || bad "verify: no 'NOT verified' warning"
+PATH="$work/bin:$PATH" VERIFY_SIDES=frontend VERIFY_MAX_BLOCKS=2 bash scripts/verify.sh >"$work/v.out" 2>&1
+grep -q "frontend-lint FAILED" "$work/v.out" && ok "verify: the summary names the failing step" || bad "verify: summary did not name the failing step"
+
+echo
+if [ "$fails" -eq 0 ]; then echo "harness tests: all passed"; exit 0; fi
+echo "harness tests: $fails failed"
+exit 1

@@ -11,4 +11,7 @@ test-results/
 .idea/
 .vscode/
 *.log
-.claude/
+.claude/*
+# The harness config is shared; everything else under .claude (local settings, state, worktrees) is not.
+!.claude/settings.json
+!.claude/agents/
