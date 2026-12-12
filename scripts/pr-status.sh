@@ -3,6 +3,8 @@
 #   scripts/pr-status.sh            your open PRs
 #   scripts/pr-status.sh 17 18      those PRs (open or merged)
 # Output: #N [branch] STATE merge=<GitHub merge state> labels=.. automerge=true|false checks: ok= fail= pending=
+# Check results come from `.conclusion // .state // .status`. A run in progress reports conclusion "" (not null, so
+# the fallback does not apply), which is why "" is counted as pending. SKIPPED and NEUTRAL are counted in none.
 # merge=BEHIND means the branch is behind main (`gh pr update-branch N`); BLOCKED usually means checks are pending.
 set -u
 if [ $# -eq 0 ]; then
@@ -23,5 +25,5 @@ for n in $nums; do
       + " checks: ok=\([$c[] | select(. == "SUCCESS")] | length)"
       + " fail=\([$c[] | select(. == "FAILURE" or . == "ERROR" or . == "CANCELLED")] | length)"
       + " pending=\([$c[] | select(. == "" or . == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED")] | length)"' 2>/dev/null \
-    || echo "#$n: not found"
+    || echo "#$n: could not read (no such PR, or a gh error)"
 done

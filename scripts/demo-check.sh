@@ -3,6 +3,8 @@
 # instance can take two minutes to wake, and the cause of a stale or failed deploy is only visible in the hosting
 # dashboard, so a silent or old demo is a question for the person who can open it.
 #   DEMO_URL=https://your-demo.example scripts/demo-check.sh      (or pass the URL as the first argument)
+# The two route probes POST an empty body to /api/auth/register and /api/auth/login; both are refused without creating
+# anything, but they count against any rate limit on login.
 # Exit 0: the demo answered. Exit 1: no answer within 40 seconds. Exit 2: no URL given.
 set -u
 url=${1:-${DEMO_URL:-}}

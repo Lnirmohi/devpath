@@ -5,7 +5,7 @@
 # The gated-path list is read from the gate workflow on origin/main, so this shows what the real gate will do.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
-git fetch -q origin main 2>/dev/null
+git fetch -q origin main 2>/dev/null || echo "WARNING: could not fetch origin/main; the numbers below use a stale copy"
 base=origin/main
 branch=$(git branch --show-current)
 
@@ -16,13 +16,8 @@ changed=$(git diff --name-status -M "$base...HEAD" | awk -F'\t' '{ for (i = 2; i
 removed=$(git diff --name-status -M "$base...HEAD" | awk -F'\t' '$1 == "D" { print $2 } $1 ~ /^R/ { print $2 }')
 files=$(echo "$changed" | grep -c .)
 
-# Lines that count toward the ~400 guideline: everything except docs, tests and generated files.
-lines=$(git diff --numstat "$base...HEAD" | awk '
-  $3 ~ /^(docs\/|README\.md)/ || $3 ~ /(src\/test\/|\.test\.|\.spec\.|schema\.d\.ts$|openapi\.json$)/ { next }
-  $1 != "-" { n += $1 + $2 } END { print n + 0 }')
-all=$(git diff --shortstat "$base...HEAD" | sed 's/^ *//')
-
-# The gate's own patterns, taken from the workflow as it is on main.
+# The gate's own patterns, taken from the workflow as it is on origin/main (the gate runs from the base branch, so
+# reading that copy with eval is as trusted as the gate itself).
 # MSYS_NO_PATHCONV stops Git Bash from rewriting "origin/main:path" as a Windows path list.
 gate=$(MSYS_NO_PATHCONV=1 git show "$base:.github/workflows/gate.yml" 2>/dev/null)
 gated=""; tests=""
@@ -30,6 +25,18 @@ if [ -n "$gate" ]; then
   eval "$(echo "$gate" | grep -E '^ +gated\+?=' | sed 's/^ *//')"
   eval "$(echo "$gate" | grep -E '^ +tests=' | sed 's/^ *//')"
 fi
+
+# Lines that count toward the ~400 guideline, as CLAUDE.md words it: everything except tests and generated files.
+# Docs are NOT exempt.
+skip="${tests:-@@none@@}|(^|/)schema\.d\.ts$|(^|/)openapi\.json$|(^|/)pnpm-lock\.yaml$"
+lines=0
+while IFS=$'\t' read -r add del path; do
+  [ "$add" = "-" ] && continue
+  echo "$path" | grep -Eq "$skip" && continue
+  lines=$((lines + add + del))
+done < <(git diff --numstat "$base...HEAD")
+all=$(git diff --shortstat "$base...HEAD" | sed 's/^ *//')
+
 reasons=""
 if [ -z "$gated" ]; then
   reasons="could not read the gate from origin/main"
@@ -41,9 +48,9 @@ fi
 [ "$files" -eq 0 ] && reasons="no changes against $base"
 
 echo "branch: $branch | $files file(s) | $all"
-echo "counted lines (no docs/tests/generated): $lines of ~400 guideline$([ "$lines" -gt 400 ] && echo '  <-- over; explain or split')"
+echo "counted lines (everything except tests and generated files): $lines of ~400 guideline$([ "$lines" -gt 400 ] && echo '  <-- over; explain or split')"
 echo "behind $base: $(git rev-list --count HEAD..$base) | ahead: $(git rev-list --count $base..HEAD)"
-if [ -n "$reasons" ]; then echo "gate: needs-architect ($reasons)"; else echo "gate: eligible for auto-merge"; fi
+if [ -n "$reasons" ]; then echo "gate by path: needs-architect ($reasons)"; else echo "gate by path: no gated paths (the real gate also checks author, fork, 3000+ files, hold and draft)"; fi
 sides=$(VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>/dev/null | sed 's/^verify would check: //')
 echo "verify.sh would check: ${sides:-nothing}"
 echo "title format: TAG - feature name (BE, FE, DOCS, PROC)"
