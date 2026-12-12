@@ -108,5 +108,33 @@ describe('SignUpPage', () => {
     expect(password).toHaveAttribute('type', 'password')
     await user.click(screen.getByRole('button', { name: 'Show password' }))
     expect(password).toHaveAttribute('type', 'text')
+    expect(screen.getByRole('button', { name: 'Show password' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it.each([502, 503, 504, 500, 429])(
+    'does not show success for a %i with an empty body',
+    async (status) => {
+      server.use(http.post(URL, () => new HttpResponse(null, { status })))
+      const user = setup()
+      await fill(user, 'a@b.co', 'correct horse battery')
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Check your email' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('shows the reference number for a failure that is not about a field', async () => {
+    server.use(http.post(URL, () => problem(500, { title: 'Server Error', code: 'INTERNAL' })))
+    const user = setup()
+    await fill(user, 'a@b.co', 'correct horse battery')
+    expect(await screen.findByRole('alert')).toHaveTextContent('reference req-9')
+  })
+
+  it('moves focus to the first invalid field after a failed submit', async () => {
+    const user = setup()
+    await fill(user, '', '')
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
   })
 })

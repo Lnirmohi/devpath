@@ -15,10 +15,14 @@ const FIELDS = ['email', 'password'] as const
 const BUSY = 'The service is busy. Please try again in a moment.'
 
 async function register(body: SignUpValues) {
-  const { error } = await api.POST('/api/auth/register', { body })
-  // The contract documents only the success response; failures are Problems (ADR-0005).
-  if (error) throw error as unknown
+  const { error, response } = await api.POST('/api/auth/register', { body })
+  // The contract documents only the success response. Failures are Problems (ADR-0005), but a
+  // gateway error can have an empty body, so success is decided by the status, not by `error`.
+  if (!response.ok) throw isProblem(error) ? error : { status: response.status }
 }
+
+const statusOf = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined
 
 export function SignUpPage() {
   const [showPassword, setShowPassword] = useState(false)
@@ -34,9 +38,7 @@ export function SignUpPage() {
   const mutation = useMutation({
     mutationFn: register,
     onError: (error) => {
-      setBanner(
-        isProblem(error) && error.status === 503 ? BUSY : applyProblem(error, setError, FIELDS),
-      )
+      setBanner(statusOf(error) === 503 ? BUSY : applyProblem(error, setError, FIELDS))
     },
   })
 
@@ -59,6 +61,7 @@ export function SignUpPage() {
   }
 
   const onSubmit = handleSubmit((values) => {
+    if (mutation.isPending) return
     setBanner(null)
     mutation.mutate(values)
   })
@@ -84,7 +87,7 @@ export function SignUpPage() {
             <Button
               variant="outline"
               className="px-2"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-label="Show password"
               aria-pressed={showPassword}
               onClick={() => setShowPassword((s) => !s)}
             >

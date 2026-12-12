@@ -1,6 +1,5 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
-import type { ComponentProps } from 'react'
 
 type Props = Omit<ComponentProps<'input'>, 'id'> & {
   label: string
