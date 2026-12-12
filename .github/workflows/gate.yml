@@ -83,6 +83,7 @@ jobs:
           gated+='|docs/api/openapi\.json$|docs/adr/|docs/spec\.md$'
           gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|backend/gradlew(\.bat)?$|backend/gradle\.properties$'
           gated+='|frontend/package\.json$|frontend/pnpm-lock\.yaml$|([^/]+/)*Dockerfile$|frontend/src/auth/'
+          gated+='|design/|frontend/src/styles/index\.css$'
           gated+='|CLAUDE\.md$|\.claude/|\.github/|\.githooks/|scripts/)'
           # Test files; deleting one needs the architect.
           tests='(^|/)(src/test|e2e|__tests__|tests?)/|\.(test|spec)\.[cm]?[jt]sx?$'
