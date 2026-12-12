@@ -38,6 +38,8 @@ jobs:
       DRAFT: ${{ github.event.pull_request.draft }}
     steps:
       - name: Label, then enable or disable auto-merge
+        # Pinned: bash with -e and pipefail. scripts/test-harness.sh runs the script with the same flags.
+        shell: bash
         run: |
           set -eu
 
@@ -55,7 +57,8 @@ jobs:
 
           # Changed paths, including the old path of a rename.
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
-          removed=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | select(.status == "removed") | .filename')
+          # Paths that disappeared: deleted files, and the old path of renamed or moved files.
+          removed=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | if .status == "removed" then .filename elif .status == "renamed" then .previous_filename else empty end')
           changed=$(gh pr view "$PR" --json changedFiles --jq .changedFiles)
           labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
 
@@ -66,14 +69,14 @@ jobs:
           gated+='|backend/src/main/resources/application[^/]*\.(ya?ml|properties)$|backend/src/test/resources/'
           gated+='|docs/api/openapi\.json$|docs/adr/|docs/spec\.md$'
           gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|backend/gradlew(\.bat)?$|backend/gradle\.properties$'
-          gated+='|frontend/package\.json$|frontend/pnpm-lock\.yaml$|Dockerfile$|frontend/src/auth/'
+          gated+='|frontend/package\.json$|frontend/pnpm-lock\.yaml$|([^/]+/)*Dockerfile$|frontend/src/auth/'
           gated+='|CLAUDE\.md$|\.claude/|\.github/|\.githooks/|scripts/)'
           # Test files; deleting one needs the architect.
-          tests='(^|/)(src/test|e2e|tests?)/|\.(test|spec)\.[jt]sx?$'
+          tests='(^|/)(src/test|e2e|__tests__|tests?)/|\.(test|spec)\.[cm]?[jt]sx?$'
 
           reason=""
-          if echo "$files" | grep -Eq "$gated"; then reason="touches a gated path"; fi
-          if echo "$removed" | grep -Eq "$tests"; then reason="${reason:+$reason; }deletes a test file"; fi
+          if grep -Eq "$gated" <<<"$files"; then reason="touches a gated path"; fi
+          if grep -Eq "$tests" <<<"$removed"; then reason="${reason:+$reason; }deletes a test file"; fi
           # The files API lists at most 3000 files; beyond that a gated path could be hidden.
           if [ "$changed" -ge 3000 ]; then reason="${reason:+$reason; }too many changed files to inspect"; fi
           if [ "$FROM_FORK" = "true" ] || [ "$AUTHOR" != "$OWNER" ]; then reason="${reason:+$reason; }not authored by the repository owner on a branch of this repository"; fi
@@ -88,7 +91,7 @@ jobs:
 
           # `hold` is the architect's own brake: auto-merge stays off, and the gate never touches this label
           # or any other label while it is present.
-          if echo "$labels" | grep -qx "hold"; then
+          if grep -qix "hold" <<<"$labels"; then
             echo "hold: auto-merge stays off"
             ensure_auto_merge_off
             exit 0

@@ -15,17 +15,17 @@ The architect wants to review only the PRs that carry architectural or security 
   - Spring Security and identity code, main and test (`platform/security`, `identity`);
   - Spring configuration (`application*.yml`, `.yaml`, `.properties`) and `backend/src/test/resources/`;
   - the OpenAPI spec, every ADR (`docs/adr/**`) and `docs/spec.md`, because they record the architect's decisions;
-  - dependency and build files (`build.gradle.kts`, `settings.gradle.kts`, `backend/gradle/`, `backend/gradlew`, `backend/gradle.properties`, `frontend/package.json`, `frontend/pnpm-lock.yaml`) and the `Dockerfile`;
+  - dependency and build files (`build.gradle.kts`, `settings.gradle.kts`, `backend/gradle/`, `backend/gradlew`, `backend/gradle.properties`, `frontend/package.json`, `frontend/pnpm-lock.yaml`) and any `Dockerfile`;
   - `frontend/src/auth/**`;
   - the harness and what runs on developer machines: `CLAUDE.md`, `.claude/**`, `.github/**`, `.githooks/**`, `scripts/**`;
-  - any PR that deletes a test file (`src/test/`, `e2e/`, `test/` or `tests/` directories, `*.test.*`, `*.spec.*`).
+  - any PR that deletes a test file, or moves one away (`src/test/`, `e2e/`, `__tests__/`, `test/` or `tests/` directories, `*.test.*`, `*.spec.*`);
 - "Waits for the architect" means auto-merge is switched off for that PR, so only a person merges it. It is not an approval requirement; with one writer on the repository that is enough.
 - Any other PR gets `gh pr merge --auto --squash`, which merges when the required checks pass. Drafts are skipped.
 - The gate fails closed. On a gated PR it switches auto-merge off and then reads the PR to confirm it is off, before labeling; if it is still on, the job fails. Any other error switches auto-merge off again before the job fails. On an eligible PR nothing is switched off first; a new push resets the PR's checks and the gate finishes in seconds, so there is no window. Making the `gate` check required adds a second layer.
 - A PR with 3000 or more changed files is gated, because the files API lists at most 3000.
-- `scripts/test-harness.sh` runs the gate's real script against a fake `gh` (gated, ungated, still-armed, API failure, non-owner, fork, huge, draft, test-deletion and `hold` cases).
+- `scripts/test-harness.sh` runs the gate's real script against a fake `gh` (gated, ungated, still-armed, API failure, non-owner, fork, huge, draft, test deletion and rename, and `hold` cases), with the same shell flags as production.
 - The workflow needs `contents: write` and `pull-requests: write` because `gh pr merge --auto` needs both. It never checks out PR code.
-- A PR labeled `hold` never gets auto-merge from the gate. The gate switches auto-merge off, confirms it, and then leaves every label alone, so the architect can hold any PR, including one the gate considers eligible. Without `hold`, the gate removes `needs-architect` from a non-gated PR on its next run.
+- A PR labeled `hold` never gets auto-merge from the gate. The gate switches auto-merge off and confirms it. On a PR the gate would otherwise let merge it then leaves every label alone, so the architect can hold any such PR; a PR that touches gated paths is still labeled `needs-architect`. The label is matched in any letter case and must be created once by the architect (README). Without `hold`, the gate removes `needs-architect` from a non-gated PR on its next run.
 - A PR not authored by the repository owner, or from a fork, is treated as gated, because this repository is public.
 - The workflow uses `pull_request_target` and never checks out PR code. It runs from `main`, so a PR cannot edit it to skip its own gate. It reads only the changed-file list through the API.
 - Repository settings (branch protection, required checks, allow auto-merge) are changed by the architect, not by the agent.
