@@ -43,7 +43,7 @@ stateDiagram-v2
 - The email is trimmed. The password is sent exactly as typed.
 - The password field shows a hint ("At least 12 characters") before any error.
 - Submitting is blocked while pending.
-- Done text: "Check your email. Nothing arrived? Check spam, or wait 5 minutes and sign up again." (the server sends at most one email per kind per account every 5 minutes).
+- Done text: "Check your email. Nothing arrived? Check spam, or wait 5 minutes and sign up again with the same details." (the server sends at most one email per kind per account every 5 minutes).
 - The Done state is identical regardless of the server's private reasoning ([ADR-0014](../adr/0014-identity-endpoints.md)).
 
 ## 4. Verify behaviour

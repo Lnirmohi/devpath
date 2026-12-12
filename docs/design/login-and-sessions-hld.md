@@ -199,7 +199,7 @@ Terms already defined in the [sign-up glossary](foundations-and-signup-hld.md#9-
 - **Passes cannot be cancelled early.** After a device is removed, its pass works for up to 10 minutes (ADR-0012).
 - **No guessing protection yet.** Login is open to repeated attempts until the throttling PR (ADR-0015).
 - **The 30-day card has no hard cap.** An active but stolen session stays alive until the user ends it from the devices screen (ADR-0018).
-- **Unverified users get no hint.** They see the generic error and must find the original email. A "resend" path is undecided (ADR-0018).
+- **Unverified users get no hint.** They see the generic error and must find the original email. Signing up again resends the link; no dedicated resend (ADR-0024).
 - **Sessions store no IP.** The column exists but is empty (ADR-0016).
 - **Next:** refresh with rotation and a 10-second grace window, logout, and the sessions list and revoke; then password reset and throttling; then the devices screen; then the frontend work (ADR-0014).
 
