@@ -13,13 +13,15 @@ The architect wants to review only the PRs that carry architectural or security 
 - `.github/workflows/gate.yml` labels a PR `needs-architect` when it changes any of:
   - database migrations;
   - Spring Security and identity code, main and test (`platform/security`, `identity`);
-  - Spring configuration (`application*.yml`);
+  - Spring configuration (`application*.yml`, `.yaml`, `.properties`);
   - the OpenAPI spec;
   - dependency files (`build.gradle.kts`, `settings.gradle.kts`, `backend/gradle/`, `frontend/package.json`, `frontend/pnpm-lock.yaml`);
   - the harness: `CLAUDE.md`, `.claude/**`, `.github/**`, `scripts/verify.sh`, `scripts/test-harness.sh`.
 - "Waits for the architect" means auto-merge is switched off for that PR, so only a person merges it. It is not an approval requirement; with one writer on the repository that is enough.
 - Any other PR gets `gh pr merge --auto --squash`, which merges when the required checks pass. Drafts are skipped.
-- The gate fails closed: it switches auto-merge off before labeling, and any error in the script switches it off again before the job fails. Making the `gate` check required adds a second layer.
+- The gate fails closed. On a gated PR it switches auto-merge off and then reads the PR to confirm it is off, before labeling; if it is still on, the job fails. Any other error switches auto-merge off again before the job fails. On an eligible PR nothing is switched off first; a new push resets the PR's checks and the gate finishes in seconds, so there is no window. Making the `gate` check required adds a second layer.
+- A PR with 3000 or more changed files is gated, because the files API lists at most 3000.
+- `scripts/test-harness.sh` runs the gate's real script against a fake `gh` (gated, ungated, still-armed, API failure, non-owner, fork, huge and draft PRs).
 - The workflow needs `contents: write` and `pull-requests: write` because `gh pr merge --auto` needs both. It never checks out PR code.
 - A PR not authored by the repository owner, or from a fork, is treated as gated, because this repository is public.
 - The workflow uses `pull_request_target` and never checks out PR code. It runs from `main`, so a PR cannot edit it to skip its own gate. It reads only the changed-file list through the API.

@@ -7,9 +7,9 @@
 # VERIFY_SIDES="backend frontend" overrides change detection. VERIFY_DRY_RUN=1 only prints the sides it would check.
 # VERIFY_MAX_BLOCKS overrides the block limit (default 3).
 #
-# Two guards keep it from being a nuisance:
+# Three guards keep it from being a nuisance:
 #  - A side that already passed for exactly the same changes is skipped.
-#  - The same failure on identical changes blocks at most 3 times in a row. If the agent keeps changing files
+#  - The same failure on identical changes blocks at most VERIFY_MAX_BLOCKS (default 3) times in a row. If the agent keeps changing files
 #    and still fails, each new attempt counts as a fresh failure and keeps blocking, which is intended.
 #  - If the hook is killed by its timeout nothing is recorded, so the next stop runs the whole check again.
 set -u

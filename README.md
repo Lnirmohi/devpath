@@ -58,7 +58,10 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 gh repo edit OWNER/REPO --enable-auto-merge
 
 # 2. Require the aggregate check and the gate before anything merges into main.
-#    This only changes the list of required checks; other protection settings are kept.
+#    Run this only if main already has classic branch protection (otherwise it returns 404; create the rule
+#    under Settings, Branches instead). It REPLACES the list of required checks, so the old ones
+#    (backend, frontend, dependency-check) are dropped; all-checks covers them. Other protection settings are kept.
+#    It does nothing if the repository uses rulesets: add the two checks to the ruleset instead.
 gh api -X PATCH repos/OWNER/REPO/branches/main/protection/required_status_checks \
   -F strict=false -f 'contexts[]=all-checks' -f 'contexts[]=gate'
 ```
