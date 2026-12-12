@@ -2,7 +2,7 @@
 
 A project management workspace where a developer takes a side project from idea to release. See the [product spec](docs/spec.md) and the [decision records](docs/adr/).
 
-Status: Slice 0 (foundations).
+Status: Slice 1 (identity) is in progress; Slice 0 (foundations) is done.
 
 ## Prerequisites
 
