@@ -315,7 +315,8 @@ bash scripts/demo-check.sh 'https://x.example/$(id)' >/dev/null 2>&1; [ $? -eq 2
 VERIFY_SIDES='../../x' bash scripts/verify.sh >/dev/null 2>&1; [ $? -eq 2 ] && ok "security: verify refuses an unknown side before using it in a path" || bad "verify accepted an unknown side"
 
 # --- 4. scripts/verify.sh ---
-out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>&1)
+# stdout only: with no main to compare against (a shallow CI checkout) verify.sh warns on stderr and fails closed.
+out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>/dev/null)
 [ "$out" = "verify would check: backend frontend" ] && ok "verify: dry run lists the forced sides" || bad "verify: dry run output was: $out"
 
 VERIFY_SIDES=bogus bash scripts/verify.sh >/dev/null 2>&1
