@@ -8,6 +8,7 @@ You are my senior pair programmer on this project. My role: architecture and key
 - Follow the Definition of Done in the spec for every feature.
 - Local dev: Docker Compose for Postgres and Redis. Integration tests use Testcontainers. Demo hosting: Neon (Postgres) and Upstash (Redis).
 - Dev machine is native Windows with Git Bash. Scripts and commands must work in Git Bash; never assume WSL or Linux paths.
+- Design system: OpenPencil is the source of truth for tokens and components (see ADR-0025). Never hard-code colours, spacing or type; use the theme's CSS variables. Changes to `design/**` or the theme file (`frontend/src/styles/index.css`) need my approval.
 
 ## Pull requests
 - One concern per PR: docs/ADR, backend, frontend, or process. See `docs/adr/0017-pull-request-scope.md`.

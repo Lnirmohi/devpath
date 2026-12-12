@@ -75,6 +75,10 @@ must_gate=(
   docs/spec.md
   frontend/src/auth/session.ts
   frontend/src/auth/pages/SignIn.tsx
+  design/devpath.op
+  design/tokens/colors.json
+  Design/devpath.op
+  frontend/src/styles/index.css
 )
 must_not_gate=(
   README.md
@@ -94,6 +98,10 @@ must_not_gate=(
   docs/Dockerfile.md
   backend/Dockerfile.md
   backend/gradlew.txt
+  frontend/src/styles/index.css.bak
+  frontend/src/styles/other.css
+  mydesign/notes.md
+  frontend/design/notes.md
 )
 for p in "${must_gate[@]}"; do
   if echo "$p" | grep -Eiq "$gated"; then ok "gated: $p"; else bad "should be gated but is not: $p"; fi
