@@ -80,3 +80,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t devpath .
+
+  # One stable check name for branch protection and auto-merge to wait on. It fails unless every job above succeeded.
+  all-checks:
+    if: always()
+    needs: [backend, frontend, dependency-check, image]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ join(needs.*.result, ' ') }}" = "success success success success"

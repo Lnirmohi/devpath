@@ -44,6 +44,12 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 
 **Faster integration tests (optional, per machine).** Add `testcontainers.reuse.enable=true` to `~/.testcontainers.properties`. Postgres and Redis then stay running between test runs, which roughly halves the full backend test time. CI is not affected. Containers keep their data, so a stale schema can appear after switching to a branch with different migrations. To avoid that, enable the repository's git hooks once: `git config core.hooksPath .githooks`. After a checkout or pull that changes migrations, they remove the reused containers automatically. To do it by hand, run `scripts/reset-test-containers.sh`; it targets Testcontainers' own label, so your Compose database is never touched. A rebase does not trigger the hooks, so run the script yourself if a rebase changed migrations. `backend/gradle.properties` turns on the Gradle build and configuration caches and caps the daemon's memory.
 
+## Quality harness
+
+- `scripts/verify.sh` checks the side that changed (backend `./gradlew check`; frontend lint, types, format, tests). Claude Code runs it as a `Stop` hook ([ADR-0020](docs/adr/0020-verify-before-done.md)); you can run it by hand, or force sides with `VERIFY_SIDES="backend frontend"`.
+- The read-only `reviewer` subagent in `.claude/agents/` reviews a diff before a PR is opened ([ADR-0021](docs/adr/0021-reviewer-subagent.md)).
+- PRs that touch migrations, security or identity code, config, the OpenAPI spec, dependencies or the harness itself get the `needs-architect` label and wait for approval; the rest auto-merge once `all-checks` passes ([ADR-0022](docs/adr/0022-path-gating-and-auto-merge.md)).
+
 ## API contract
 
 [`docs/api/openapi.json`](docs/api/openapi.json) is generated and committed. After changing the API:

@@ -1,0 +1,66 @@
+name: Gate
+
+# Decides who reviews a pull request, and enables auto-merge for the ones that need no architect.
+#
+# Runs on pull_request_target so the workflow comes from the base branch: a PR cannot edit this file to
+# skip its own gate. For the same reason it never checks out or runs code from the PR; it only reads the
+# list of changed files through the API.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      OWNER: ${{ github.repository_owner }}
+      FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+      DRAFT: ${{ github.event.pull_request.draft }}
+    steps:
+      - name: Label, then enable or disable auto-merge
+        run: |
+          # Changed paths, including the old path of a rename.
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+
+          # Areas that need the architect (see docs/adr/0022-path-gating-and-auto-merge.md).
+          gated='^(backend/src/main/resources/db/migration/'
+          gated+='|backend/src/(main|test)/java/dev/devpath/(platform/security|identity)/'
+          gated+='|backend/src/main/resources/application[^/]*\.ya?ml$'
+          gated+='|docs/api/openapi\.json$'
+          gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|frontend/package\.json$|frontend/pnpm-lock\.yaml$'
+          gated+='|CLAUDE\.md$|\.claude/|\.github/|scripts/verify\.sh$)'
+
+          reason=""
+          if echo "$files" | grep -Eq "$gated"; then reason="touches a gated path"; fi
+          if [ "$FROM_FORK" = "true" ] || [ "$AUTHOR" != "$OWNER" ]; then reason="${reason:+$reason; }not authored by the repository owner on a branch of this repository"; fi
+
+          if [ -n "$reason" ]; then
+            echo "needs-architect: $reason"
+            gh label create needs-architect --color B60205 --description "Touches a gated area; the architect reviews and merges" 2>/dev/null || true
+            gh pr edit "$PR" --add-label needs-architect
+            gh pr merge "$PR" --disable-auto 2>/dev/null || true
+            exit 0
+          fi
+
+          echo "no gated paths: eligible for auto-merge"
+          gh pr edit "$PR" --remove-label needs-architect 2>/dev/null || true
+          if [ "$DRAFT" = "true" ]; then
+            echo "draft: auto-merge not enabled"
+            exit 0
+          fi
+          # Merges only once the required checks pass; if the repository has none, GitHub refuses rather than merging at once.
+          gh pr merge "$PR" --auto --squash
