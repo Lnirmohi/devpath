@@ -81,10 +81,23 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker build -t devpath .
 
-  # One stable check name for branch protection and auto-merge to wait on. It fails unless every job above succeeded.
-  all-checks:
-    if: always()
-    needs: [backend, frontend, dependency-check, image]
+  # Tests the harness itself: the gated-path list in gate.yml and scripts/verify.sh.
+  harness:
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ join(needs.*.result, ' ') }}" = "success success success success"
+      - uses: actions/checkout@v7
+      - run: bash scripts/test-harness.sh
+
+  # One stable check name for branch protection and auto-merge to wait on. It fails unless every job it needs
+  # succeeded. A new job only counts once it is added to `needs` here.
+  all-checks:
+    if: always()
+    needs: [backend, frontend, dependency-check, image, harness]
+    runs-on: ubuntu-latest
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - run: |
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || { echo "a required job finished with: $result"; exit 1; }
+          done

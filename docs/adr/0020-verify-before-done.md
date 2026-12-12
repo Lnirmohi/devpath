@@ -28,6 +28,8 @@ The architect reviews every PR. To review fewer, the agent must not declare work
 ## Consequences
 
 - Each end-of-turn after a code change can cost minutes the first time; the pass cache removes repeats.
-- The 3-block limit means a stubborn failure can be let through. The script says so, and the agent must report it as not verified.
+- The 3-block limit counts repeats of a failure on identical changes. A stubborn failure can be let through after that. Exit 0 does not return stderr to the agent, so the warning "NOT verified" is printed to stderr and also sent as a hook `systemMessage`. I have not confirmed where Claude Code displays that message.
+- If the hook is killed by its 900-second timeout, nothing is recorded and the next stop reruns the whole check.
+- `scripts/test-harness.sh` tests the dry run, the unknown-side exit code and the loop guard (with a fake failing `pnpm`), and runs in CI as the `harness` job.
 - `check` does not run dependency-check, Playwright E2E or the Docker image build; CI still does.
 - The hook is local to this machine's Claude Code. CI remains the real gate.

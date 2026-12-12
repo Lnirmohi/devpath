@@ -48,7 +48,22 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 
 - `scripts/verify.sh` checks the side that changed (backend `./gradlew check`; frontend lint, types, format, tests). Claude Code runs it as a `Stop` hook ([ADR-0020](docs/adr/0020-verify-before-done.md)); you can run it by hand, or force sides with `VERIFY_SIDES="backend frontend"`.
 - The read-only `reviewer` subagent in `.claude/agents/` reviews a diff before a PR is opened ([ADR-0021](docs/adr/0021-reviewer-subagent.md)).
-- PRs that touch migrations, security or identity code, config, the OpenAPI spec, dependencies or the harness itself get the `needs-architect` label and wait for approval; the rest auto-merge once `all-checks` passes ([ADR-0022](docs/adr/0022-path-gating-and-auto-merge.md)).
+- PRs that touch migrations, security or identity code, config, the OpenAPI spec, dependencies or the harness itself get the `needs-architect` label, and auto-merge is switched off so only the architect merges them. The rest auto-merge once `all-checks` passes ([ADR-0022](docs/adr/0022-path-gating-and-auto-merge.md)).
+- `bash scripts/test-harness.sh` tests the gated-path list and `verify.sh`; CI runs it as the `harness` job.
+
+**One-time repository setup (architect, run once, replace `OWNER/REPO` if needed):**
+
+```bash
+# 1. Allow auto-merge on the repository.
+gh repo edit OWNER/REPO --enable-auto-merge
+
+# 2. Require the aggregate check and the gate before anything merges into main.
+#    This only changes the list of required checks; other protection settings are kept.
+gh api -X PATCH repos/OWNER/REPO/branches/main/protection/required_status_checks \
+  -F strict=false -f 'contexts[]=all-checks' -f 'contexts[]=gate'
+```
+
+Check the names under Settings, Branches after the first PR runs; a required check that never reports blocks every merge. Auto-merge only works while at least one check is required. The gate creates the `needs-architect` label by itself.
 
 ## API contract
 

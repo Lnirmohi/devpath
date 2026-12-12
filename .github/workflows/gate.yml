@@ -5,14 +5,17 @@ name: Gate
 # Runs on pull_request_target so the workflow comes from the base branch: a PR cannot edit this file to
 # skip its own gate. For the same reason it never checks out or runs code from the PR; it only reads the
 # list of changed files through the API.
+#
+# Fails closed: if anything goes wrong, auto-merge is switched off before the job ends.
 
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+    types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled]
     branches: [main]
 
+# contents: write is needed by `gh pr merge --auto`; no PR code is ever checked out in this workflow.
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 concurrency:
@@ -33,16 +36,21 @@ jobs:
     steps:
       - name: Label, then enable or disable auto-merge
         run: |
+          set -eu
+          # Fail closed: any error switches auto-merge off before the job fails.
+          trap 'echo "gate failed; switching auto-merge off"; gh pr merge "$PR" --disable-auto || true' ERR
+
           # Changed paths, including the old path of a rename.
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
 
           # Areas that need the architect (see docs/adr/0022-path-gating-and-auto-merge.md).
+          # scripts/test-harness.sh runs this exact list against sample paths; keep the `gated` lines in this shape.
           gated='^(backend/src/main/resources/db/migration/'
           gated+='|backend/src/(main|test)/java/dev/devpath/(platform/security|identity)/'
           gated+='|backend/src/main/resources/application[^/]*\.ya?ml$'
           gated+='|docs/api/openapi\.json$'
           gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|frontend/package\.json$|frontend/pnpm-lock\.yaml$'
-          gated+='|CLAUDE\.md$|\.claude/|\.github/|scripts/verify\.sh$)'
+          gated+='|CLAUDE\.md$|\.claude/|\.github/|scripts/(verify|test-harness)\.sh$)'
 
           reason=""
           if echo "$files" | grep -Eq "$gated"; then reason="touches a gated path"; fi
@@ -50,9 +58,10 @@ jobs:
 
           if [ -n "$reason" ]; then
             echo "needs-architect: $reason"
+            # Switch auto-merge off first, then label, so a failed label call cannot leave it on.
+            gh pr merge "$PR" --disable-auto 2>/dev/null || true
             gh label create needs-architect --color B60205 --description "Touches a gated area; the architect reviews and merges" 2>/dev/null || true
             gh pr edit "$PR" --add-label needs-architect
-            gh pr merge "$PR" --disable-auto 2>/dev/null || true
             exit 0
           fi
 
@@ -60,6 +69,7 @@ jobs:
           gh pr edit "$PR" --remove-label needs-architect 2>/dev/null || true
           if [ "$DRAFT" = "true" ]; then
             echo "draft: auto-merge not enabled"
+            gh pr merge "$PR" --disable-auto 2>/dev/null || true
             exit 0
           fi
           # Merges only once the required checks pass; if the repository has none, GitHub refuses rather than merging at once.

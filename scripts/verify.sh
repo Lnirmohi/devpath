@@ -9,7 +9,9 @@
 #
 # Two guards keep it from being a nuisance:
 #  - A side that already passed for exactly the same changes is skipped.
-#  - The same failure blocks at most 3 times in a row, so an unfixable failure cannot loop forever.
+#  - The same failure on identical changes blocks at most 3 times in a row. If the agent keeps changing files
+#    and still fails, each new attempt counts as a fresh failure and keeps blocking, which is intended.
+#  - If the hook is killed by its timeout nothing is recorded, so the next stop runs the whole check again.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 0
 mkdir -p .claude
@@ -27,7 +29,7 @@ paths_for() { # side -> pathspecs (docs/api holds the OpenAPI contract that a ba
 fingerprint() { # side: hash of everything that differs from the base commit under that side's paths
   # shellcheck disable=SC2046
   { git diff "$base" -- $(paths_for "$1")
-    git ls-files -o --exclude-standard -- $(paths_for "$1") | while read -r f; do git hash-object -- "$f"; done
+    git ls-files -o --exclude-standard -- $(paths_for "$1") | while IFS= read -r f; do git hash-object -- "$f"; done
   } | sha1sum | cut -d' ' -f1
 }
 
@@ -41,7 +43,7 @@ changed_sides() {
 
 if [ -n "${VERIFY_SIDES:-}" ]; then sides=$VERIFY_SIDES; else sides=$(changed_sides | tr '\n' ' '); fi
 [ -z "${sides// /}" ] && exit 0
-if [ -n "${VERIFY_DRY_RUN:-}" ]; then echo "verify would check:$sides"; exit 0; fi
+if [ -n "${VERIFY_DRY_RUN:-}" ]; then echo "verify would check: $(echo $sides)"; exit 0; fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -102,7 +104,11 @@ if [ "$prev" = "$state" ]; then count=$((count + 1)); else count=1; fi
 echo "$state $count" >.claude/.verify-blocked
 if [ "$count" -gt "$MAX_BLOCKS" ]; then
   rm -f .claude/.verify-blocked
-  echo "verify: still failing after $MAX_BLOCKS blocked attempts ($failed). Letting this stop through; tell the user it is NOT verified." >&2
+  msg="verify: still failing after $MAX_BLOCKS blocked attempts ($failed). Letting this stop through. This work is NOT verified."
+  echo "$msg" >&2
+  # Exit 0 does not feed stderr back to the agent, so the warning is also sent as a hook system message.
+  printf '{"systemMessage":"%s"}
+' "$msg"
   exit 0
 fi
 echo "verify: blocked (attempt $count of $MAX_BLOCKS). Fix the failures above." >&2
