@@ -9,7 +9,7 @@
 
 A new visitor needs to create an account and confirm their email address. Two screens do that.
 
-1. **Sign-up.** The person enters an email and a password. Whatever the server decides, the screen answers the same way: "Check your email." This is deliberate. It stops anyone using the form to find out which addresses already have an account.
+1. **Sign-up.** The person enters an email and a password. Whatever the server knows about the account, the screen answers the same way: "Check your email." This is deliberate. It stops anyone using the form to find out which addresses already have an account.
 2. **Email verification.** The email contains a link to our website. The page reads the one-time code from the link, sends it to the server, and shows one of two results: confirmed, or "This link is invalid or has expired."
 
 Three ideas shape the design.
@@ -41,7 +41,7 @@ flowchart LR
 
 | Screen | Loading | Empty | Error | Success |
 | --- | --- | --- | --- | --- |
-| Sign-up | Button shows "Creating account…" and is disabled, so a double-click sends once | Empty form with hints | Messages beside the fields, or a banner for anything else (with a reference number for support) | "Check your email" |
+| Sign-up | Button shows "Creating account…" and is disabled, so a double-click sends once | Empty form with hints | Messages beside the fields, or a banner for anything else (with a reference number for support). "Server busy" (503) uses the banner with "Please try again in a moment." | "Check your email" |
 | Verify | "Confirming your email…" | Link without a code: shown the invalid-link message | Invalid or expired link; other failures say "Something went wrong" with a retry button | "Email confirmed" with a sign-in link |
 
 ## 5. Rules the screens follow
@@ -54,12 +54,13 @@ flowchart LR
 ## 6. Out of scope
 
 - Sign-in, forgot password and the devices screen (later PRs).
-- "Resend verification email": not decided ([ADR-0018](../adr/0018-session-lifetime-csrf-and-login-rules.md)).
+- A dedicated "Resend verification email" button: not decided ([ADR-0018](../adr/0018-session-lifetime-csrf-and-login-rules.md)). Signing up again with the same unverified address already sends a fresh link.
 - Password strength meters.
 
 ## 7. Open questions
 
-- After sign-up there is no way to resend the email. A person who loses it has no path forward until a resend feature is decided.
+- Re-submitting the sign-up form is a de facto resend: the server sends a new verification link for an unverified address, but at most one email of a kind per account every 5 minutes. A repeat inside that window sends nothing and looks identical. The "Check your email" text therefore says: "Nothing arrived? Check spam, or wait 5 minutes and sign up again."
+- Whether to add a dedicated resend button is for the architect to decide.
 
 ## 8. Glossary
 
