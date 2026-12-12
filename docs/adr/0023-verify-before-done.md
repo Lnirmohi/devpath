@@ -1,4 +1,4 @@
-# ADR-0020: Verify before "done" (Stop hook)
+# ADR-0023: Verify before "done" (Stop hook)
 
 - **Status:** Accepted
 - **Date:** 2026-12-12

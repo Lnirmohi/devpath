@@ -46,7 +46,7 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 
 ## Quality harness
 
-- `scripts/verify.sh` checks the side that changed (backend `./gradlew check`; frontend lint, types, format, tests). Claude Code runs it as a `Stop` hook ([ADR-0020](docs/adr/0020-verify-before-done.md)); you can run it by hand, or force sides with `VERIFY_SIDES="backend frontend"`.
+- `scripts/verify.sh` checks the side that changed (backend `./gradlew check`; frontend lint, types, format, tests). Claude Code runs it as a `Stop` hook ([ADR-0023](docs/adr/0023-verify-before-done.md)); you can run it by hand, or force sides with `VERIFY_SIDES="backend frontend"`.
 - The read-only `reviewer` subagent in `.claude/agents/` reviews a diff before a PR is opened ([ADR-0021](docs/adr/0021-reviewer-subagent.md)).
 - PRs that touch migrations, security or identity code, Spring config, test resources, the OpenAPI spec, ADRs, `docs/spec.md`, dependencies, the Dockerfile, `frontend/src/auth/`, git hooks, `scripts/` or the harness itself, and PRs that delete a test file, get the `needs-architect` label. Auto-merge is switched off for them, so only the architect merges them. The rest auto-merge once `all-checks` passes ([ADR-0022](docs/adr/0022-path-gating-and-auto-merge.md)).
 - **`hold` label:** add it to any PR to stop auto-merge. The gate then keeps auto-merge off, and on a PR it would otherwise let merge it leaves the labels alone (a PR that touches gated paths still gets `needs-architect`). Remove `hold` to release it. Create the label once: `gh label create hold --color FBCA04 --description "Architect hold: no auto-merge"`.
