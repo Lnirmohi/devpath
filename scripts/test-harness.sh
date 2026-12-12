@@ -5,7 +5,12 @@ set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 fails=0
 ok() { echo "ok    $1"; }
-bad() { echo "FAIL  $1"; fails=$((fails + 1)); }
+bad() {
+  echo "FAIL  $1"
+  fails=$((fails + 1))
+  # SHOW_GATE_OUT=1 prints what the gate script and the fake gh saw, to debug a failing scenario.
+  if [ -n "${SHOW_GATE_OUT:-}" ] && [ -f "$work/gate.out" ]; then sed 's/^/      gate: /' "$work/gate.out"; sed 's/^/      gh:   /' "$work/gh.log"; fi
+}
 
 work=$(mktemp -d)
 saved=$(mktemp -d)
@@ -52,6 +57,8 @@ must_gate=(
   scripts/anything-new.sh
   .githooks/post-checkout
   Dockerfile
+  backend/Dockerfile
+  deploy/render/Dockerfile
   backend/gradlew
   backend/gradlew.bat
   backend/gradle.properties
@@ -79,6 +86,7 @@ must_not_gate=(
   frontend/src/authors/list.ts
   frontend/src/author.ts
   docs/Dockerfile.md
+  backend/Dockerfile.md
   backend/gradlew.txt
 )
 for p in "${must_gate[@]}"; do
@@ -95,6 +103,9 @@ deleted_tests=(
   frontend/src/auth/session.spec.ts
   frontend/e2e/signup.spec.ts
   frontend/tests/helpers.ts
+  frontend/src/__tests__/auth.ts
+  frontend/src/auth/session.test.mts
+  frontend/e2e/login.spec.cts
 )
 not_tests=(
   README.md
@@ -118,7 +129,14 @@ cat >"$work/bin/gh" <<'SH'
 #!/bin/sh
 echo "$*" >>"$GH_LOG"
 case "$1" in
-  api) [ "${FAKE_API_FAIL:-}" = 1 ] && exit 1; printf '%s\n' "$FAKE_FILES"; exit 0 ;;
+  api)
+    [ "${FAKE_API_FAIL:-}" = 1 ] && exit 1
+    # The call that lists removed and renamed paths has the word "removed" in its jq filter.
+    case "$*" in
+      *removed*) printf '%s\n' "${FAKE_REMOVED:-}" ;;
+      *) printf '%s\n' "$FAKE_FILES" ;;
+    esac
+    exit 0 ;;
   pr)
     case "$2" in
       view)
@@ -143,7 +161,7 @@ run_gate() {
   shift 2
   : >"$work/gh.log"
   env PATH="$work/bin:$PATH" GH_LOG="$work/gh.log" GH_REPO=o/r PR=7 AUTHOR=owner OWNER=owner FROM_FORK=false \
-    DRAFT=false FAKE_FILES="$files" "$@" bash -eo pipefail "$work/gate-run.sh" >"$work/gate.out" 2>&1
+    DRAFT=false FAKE_FILES="$files" "$@" bash --noprofile --norc -eo pipefail "$work/gate-run.sh" >"$work/gate.out" 2>&1
   code=$?
   log=$(cat "$work/gh.log")
   : "$label"
@@ -179,9 +197,15 @@ if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squas
 run_gate draft "README.md" DRAFT=true
 if [ $code -eq 0 ] && ! did "--auto --squash" && ! did "--add-label"; then ok "gate: a draft PR does not get auto-merge"; else bad "gate: draft handling"; fi
 
-run_gate delete-test "README.md" FAKE_FILES="$(printf 'README.md
-backend/src/test/java/dev/devpath/FooTest.java')" FAKE_REMOVED="backend/src/test/java/dev/devpath/FooTest.java"
+run_gate delete-test "README.md" FAKE_FILES=$'README.md
+backend/src/test/java/dev/devpath/FooTest.java' FAKE_REMOVED="backend/src/test/java/dev/devpath/FooTest.java"
 if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: deleting a test file is gated"; else bad "gate: test deletion not gated"; fi
+
+run_gate modify-test "backend/src/test/java/dev/devpath/anything/FooTest.java"
+if [ $code -eq 0 ] && did "--auto --squash" && ! did "--add-label"; then ok "gate: changing a test file without removing it is not gated"; else bad "gate: modified test file wrongly gated"; fi
+
+run_gate renamed-test "docs/x.txt" FAKE_REMOVED="backend/src/test/java/dev/devpath/anything/FooTest.java"
+if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: moving a test file away counts as deleting it"; else bad "gate: renamed-away test not gated"; fi
 
 run_gate delete-other "README.md" FAKE_REMOVED="docs/old-notes.md"
 if [ $code -eq 0 ] && did "--auto --squash"; then ok "gate: deleting a non-test file is not gated by itself"; else bad "gate: non-test deletion wrongly gated"; fi
@@ -189,15 +213,29 @@ if [ $code -eq 0 ] && did "--auto --squash"; then ok "gate: deleting a non-test 
 run_gate hold "README.md" FAKE_LABELS="hold"
 if [ $code -eq 0 ] && ! did "--auto --squash" && did "--disable-auto" && ! did "--remove-label" && ! did "--add-label"; then ok "gate: hold keeps auto-merge off and leaves every label alone"; else bad "gate: hold handling (exit $code)"; fi
 
-run_gate hold-by-hand "README.md" FAKE_LABELS="$(printf 'hold
-needs-architect')"
+run_gate hold-by-hand "README.md" FAKE_LABELS=$'hold
+needs-architect'
 if [ $code -eq 0 ] && ! did "--auto --squash" && ! did "--remove-label"; then ok "gate: a hand-added needs-architect label survives while on hold"; else bad "gate: hand-added label removed under hold"; fi
+
+run_gate hold-case "README.md" FAKE_LABELS="Hold"
+if [ $code -eq 0 ] && ! did "--auto --squash"; then ok "gate: the hold label matches in any letter case"; else bad "gate: Hold (capital H) was not honored"; fi
 
 run_gate hold-armed "README.md" FAKE_LABELS="hold" FAKE_ARMED=yes
 [ $code -ne 0 ] && ok "gate: hold fails if auto-merge cannot be switched off" || bad "gate: hold stayed green with auto-merge on"
 
 run_gate hold-gated "backend/src/main/resources/db/migration/V9__x.sql" FAKE_LABELS="hold"
 if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a gated PR on hold is still labeled"; else bad "gate: gated PR on hold"; fi
+
+# The `removed` filter runs inside gh, which the fake cannot evaluate, so check it with jq where jq exists (CI has it).
+filter=$(grep -E 'removed=\$\(gh api' .github/workflows/gate.yml | sed "s/.*--jq '\(.*\)')\$//")
+if command -v jq >/dev/null 2>&1; then
+  sample='[{"filename":"a.md","status":"modified"},{"filename":"gone.java","status":"removed"},{"filename":"new/place.txt","previous_filename":"old/FooTest.java","status":"renamed"},{"filename":"added.java","status":"added"}]'
+  got=$(echo "$sample" | jq -r "$filter" | tr '
+' ' ')
+  [ "$got" = "gone.java old/FooTest.java " ] && ok "gate: the removed-files filter reports deletions and the old path of renames" || bad "gate: removed-files filter returned: $got"
+else
+  echo "skip  gate: removed-files filter (jq is not installed here; CI runs it)"
+fi
 
 # --- 3. scripts/verify.sh ---
 out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>&1)
