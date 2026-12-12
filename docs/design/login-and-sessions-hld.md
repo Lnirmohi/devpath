@@ -1,7 +1,7 @@
 # Login and Sessions: High-Level Design
 
 - **Covers:** Slice 1 step 2a: signing in, the short-lived access token, the refresh cookie, the sessions table, and the guard on cookie endpoints.
-- **Status:** describes PR #10 (`feat/be-login`, commit `18bf99b`). It is **not on `main` yet**. Refresh, logout, the sessions list, password reset and all login screens are **not built**. Re-check the citations after the merge.
+- **Status:** describes the login work merged in PR #10, as on `main` at commit `19f1aec`. Refresh, logout, the sessions list, password reset and all login screens are **not built**. 
 - **Companions:** [`login-and-sessions-lld.md`](login-and-sessions-lld.md) (class-level detail). Sign-up and the groundwork are in [`foundations-and-signup-hld.md`](foundations-and-signup-hld.md); this document does not repeat them.
 - **Sources:** every claim cites the code or an ADR. Anything I could not confirm is under [Open questions](#open-questions).
 

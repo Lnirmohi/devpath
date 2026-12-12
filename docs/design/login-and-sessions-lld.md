@@ -1,8 +1,8 @@
 # Login and Sessions: Low-Level Design
 
-- **Covers:** Slice 1 step 2a, as in PR #10 (`feat/be-login`, commit `18bf99b`). **Not on `main` yet**; re-check line numbers after the merge.
+- **Covers:** Slice 1 step 2a, as merged in PR #10, on `main` at commit `19f1aec`.
 - **Read first:** [`login-and-sessions-hld.md`](login-and-sessions-hld.md) for the plain-language picture and glossary. Sign-up classes (`RegistrationService`, `PasswordHasher`, `AuthEvents`, `TokenCodec`, the outbox) are in [`foundations-and-signup-lld.md`](foundations-and-signup-lld.md).
-- **Citations:** `path:line` refers to the commit above. `B/` means `backend/src/main/java/dev/devpath/`, `T/` means `backend/src/test/java/dev/devpath/`.
+- **Citations:** `path:line` refers to that commit. `B/` means `backend/src/main/java/dev/devpath/`, `T/` means `backend/src/test/java/dev/devpath/`.
 - **Rule:** every number below comes from the code or an ADR. Gaps are under [Open questions](#12-open-questions).
 
 ## 1. Package and class map
@@ -330,4 +330,4 @@ Run the automated checks with `./gradlew test --tests dev.devpath.identity.Login
 5. **Timing equality** between failure paths is by design but unmeasured. The extra `LOGIN_FAILED` insert for existing accounts is the known difference.
 6. **A missing allowed origin in production** makes every cookie request return 403 rather than failing startup. Whether to fail startup instead is not decided.
 7. **Key rotation procedure** is not decided (ADR-0012).
-8. **Per-class line numbers** will shift when #10 changes or merges; regenerate the citations then.
+8. **Line numbers** will shift when these files change; regenerate the citations then.
