@@ -6,6 +6,8 @@ name: Gate
 # skip its own gate. For the same reason it never checks out or runs code from the PR; it only reads the
 # list of changed files through the API.
 #
+# A PR labeled `hold` never gets auto-merge from this workflow.
+#
 # Fails closed: on a gated PR it switches auto-merge off and confirms it is off before labeling, and any error
 # switches it off again before the job fails.
 
@@ -53,19 +55,25 @@ jobs:
 
           # Changed paths, including the old path of a rename.
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          removed=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[] | select(.status == "removed") | .filename')
           changed=$(gh pr view "$PR" --json changedFiles --jq .changedFiles)
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
 
           # Areas that need the architect (see docs/adr/0022-path-gating-and-auto-merge.md).
           # scripts/test-harness.sh runs this exact list against sample paths; keep the `gated` lines in this shape.
           gated='^(backend/src/main/resources/db/migration/'
           gated+='|backend/src/(main|test)/java/dev/devpath/(platform/security|identity)/'
-          gated+='|backend/src/main/resources/application[^/]*\.(ya?ml|properties)$'
-          gated+='|docs/api/openapi\.json$'
-          gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|frontend/package\.json$|frontend/pnpm-lock\.yaml$'
-          gated+='|CLAUDE\.md$|\.claude/|\.github/|scripts/(verify|test-harness)\.sh$)'
+          gated+='|backend/src/main/resources/application[^/]*\.(ya?ml|properties)$|backend/src/test/resources/'
+          gated+='|docs/api/openapi\.json$|docs/adr/|docs/spec\.md$'
+          gated+='|(backend/)?(build|settings)\.gradle\.kts$|backend/gradle/|backend/gradlew(\.bat)?$|backend/gradle\.properties$'
+          gated+='|frontend/package\.json$|frontend/pnpm-lock\.yaml$|Dockerfile$|frontend/src/auth/'
+          gated+='|CLAUDE\.md$|\.claude/|\.github/|\.githooks/|scripts/)'
+          # Test files; deleting one needs the architect.
+          tests='(^|/)(src/test|e2e|tests?)/|\.(test|spec)\.[jt]sx?$'
 
           reason=""
           if echo "$files" | grep -Eq "$gated"; then reason="touches a gated path"; fi
+          if echo "$removed" | grep -Eq "$tests"; then reason="${reason:+$reason; }deletes a test file"; fi
           # The files API lists at most 3000 files; beyond that a gated path could be hidden.
           if [ "$changed" -ge 3000 ]; then reason="${reason:+$reason; }too many changed files to inspect"; fi
           if [ "$FROM_FORK" = "true" ] || [ "$AUTHOR" != "$OWNER" ]; then reason="${reason:+$reason; }not authored by the repository owner on a branch of this repository"; fi
@@ -75,6 +83,14 @@ jobs:
             ensure_auto_merge_off
             gh label create needs-architect --color B60205 --description "Touches a gated area; the architect reviews and merges" 2>/dev/null || true
             gh pr edit "$PR" --add-label needs-architect
+            exit 0
+          fi
+
+          # `hold` is the architect's own brake: auto-merge stays off, and the gate never touches this label
+          # or any other label while it is present.
+          if echo "$labels" | grep -qx "hold"; then
+            echo "hold: auto-merge stays off"
+            ensure_auto_merge_off
             exit 0
           fi
 
