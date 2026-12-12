@@ -55,6 +55,13 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 **One-time repository setup (architect, run once, replace `OWNER/REPO` if needed):**
 
 ```bash
+# 0. Allow the pull_request_target trigger. GitHub blocks it on public repositories by default, and without
+#    this the gate workflow cannot start (every run ends in startup_failure, so the required `gate` check never
+#    reports and every PR is blocked). In the UI: Settings, Actions, Policies, create a policy that allows the
+#    pull_request_target event for this repository, with enforcement "Active". I have not confirmed the exact
+#    labels for a personal-account repository. Docs:
+#    https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
+#
 # 1. Allow auto-merge on the repository.
 gh repo edit OWNER/REPO --enable-auto-merge
 
