@@ -238,7 +238,16 @@ else
   echo "skip  gate: removed-files filter (jq is not installed here; CI runs it)"
 fi
 
-# --- 3. scripts/verify.sh ---
+# --- 3. Every script parses; the status utilities fail the way their documentation says ---
+for f in scripts/*.sh .githooks/*; do
+  bash -n "$f" 2>/dev/null && ok "parses: $f" || bad "syntax error in $f"
+done
+DEMO_URL=http://127.0.0.1:9 bash scripts/demo-check.sh >"$work/demo.out" 2>&1
+[ $? -eq 1 ] && grep -q "no answer within 40s" "$work/demo.out" && ok "demo-check: an unreachable demo exits 1 with one line" || bad "demo-check: unreachable case"
+env -u DEMO_URL bash scripts/demo-check.sh >/dev/null 2>&1
+[ $? -eq 2 ] && ok "demo-check: no URL exits 2" || bad "demo-check: missing URL did not exit 2"
+
+# --- 4. scripts/verify.sh ---
 out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>&1)
 [ "$out" = "verify would check: backend frontend" ] && ok "verify: dry run lists the forced sides" || bad "verify: dry run output was: $out"
 

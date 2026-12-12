@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Probes the hosted demo ONCE and says in one line what the deployed build contains. Never retries: a free-tier
+# instance can take two minutes to wake, and the cause of a stale or failed deploy is only visible in the hosting
+# dashboard, so a silent or old demo is a question for the person who can open it.
+#   DEMO_URL=https://your-demo.example scripts/demo-check.sh      (or pass the URL as the first argument)
+# Exit 0: the demo answered. Exit 1: no answer within 40 seconds. Exit 2: no URL given.
+set -u
+url=${1:-${DEMO_URL:-}}
+[ -n "$url" ] || { echo "usage: DEMO_URL=<url> scripts/demo-check.sh   (or pass the URL)" >&2; exit 2; }
+url=${url%/}
+
+status() { # prints just the HTTP status code of a request; empty if no answer
+  curl -s -m 40 -o /dev/null -D - "$@" 2>/dev/null | sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p'
+}
+
+health=$(status "$url/actuator/health")
+if [ -z "$health" ]; then
+  echo "demo: no answer within 40s (asleep, restarting or down). Ask whoever can open the hosting dashboard for the latest deploy status."
+  exit 1
+fi
+
+# These routes exist only in newer builds, so their answers show how recent the deployed build is.
+signup=$(status -X POST -H 'Content-Type: application/json' -d '{}' "$url/api/auth/register")
+login=$(status -X POST -H 'Content-Type: application/json' -d '{}' "$url/api/auth/login")
+has_signup=no; [ "$signup" = "400" ] && has_signup=yes
+# The login guard answers 403 before anything else; a build without the route answers a generic 401.
+has_login=no; [ "$login" = "403" ] && has_login=yes
+echo "demo: up (health $health). sign-up route: $has_signup (got ${signup:-none}); login route: $has_login (got ${login:-none})"
