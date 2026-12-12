@@ -55,12 +55,13 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 **One-time repository setup (architect, run once, replace `OWNER/REPO` if needed):**
 
 ```bash
-# 0. Allow the pull_request_target trigger. GitHub blocks it on public repositories by default, and without
-#    this the gate workflow cannot start (every run ends in startup_failure, so the required `gate` check never
-#    reports and every PR is blocked). In the UI: Settings, Actions, Policies, create a policy that allows the
-#    pull_request_target event for this repository, with enforcement "Active". I have not confirmed the exact
-#    labels for a personal-account repository. Docs:
-#    https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
+# 0. Allow the pull_request_target trigger. GitHub restricts it on public repositories by default, and the
+#    gate workflow uses it. Observed: every gate run ended in startup_failure, so the required `gate` check never
+#    reported and every PR was blocked; the restriction is the believed cause, not yet confirmed by a successful
+#    run. Fix: create an Actions policy that allows the pull_request_target event for this repository
+#    (Settings, Actions, Policies; setting names may differ for personal-account repositories).
+#    Docs: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
+#    After setting it, re-run the gate (close and reopen a PR) and confirm a `gate` check appears.
 #
 # 1. Allow auto-merge on the repository.
 gh repo edit OWNER/REPO --enable-auto-merge
@@ -70,7 +71,7 @@ gh repo edit OWNER/REPO --enable-auto-merge
 #    under Settings, Branches instead). It REPLACES the list of required checks, so the old ones
 #    (backend, frontend, dependency-check) are dropped; all-checks covers them. Other protection settings are kept.
 #    strict=true is "Require branches to be up to date before merging": the PR's checks then ran on exactly what
-#    lands on main, which matters because a merge made by the Actions token does not start CI on main. The cost: when
+#    lands on main, which matters because a merge made with the Actions token may not start CI on main. The cost: when
 #    another PR merges first, an auto-merging PR waits until its branch is updated (`gh pr update-branch NUMBER`).
 #    It does nothing if the repository uses rulesets: add the two checks and the up-to-date rule to the ruleset instead.
 gh api -X PATCH repos/OWNER/REPO/branches/main/protection/required_status_checks \

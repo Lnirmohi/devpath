@@ -227,7 +227,8 @@ run_gate hold-gated "backend/src/main/resources/db/migration/V9__x.sql" FAKE_LAB
 if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a gated PR on hold is still labeled"; else bad "gate: gated PR on hold"; fi
 
 # The `removed` filter runs inside gh, which the fake cannot evaluate, so check it with jq where jq exists (CI has it).
-filter=$(grep -E 'removed=\$\(gh api' .github/workflows/gate.yml | sed "s/.*--jq '\(.*\)')\$//")
+filter=$(grep -E 'removed=\$\(gh api' .github/workflows/gate.yml | sed "s/.*--jq '\(.*\)')\$/\1/")
+[ -n "$filter" ] || bad "gate: could not extract the removed-files jq filter from gate.yml"
 if command -v jq >/dev/null 2>&1; then
   sample='[{"filename":"a.md","status":"modified"},{"filename":"gone.java","status":"removed"},{"filename":"new/place.txt","previous_filename":"old/FooTest.java","status":"renamed"},{"filename":"added.java","status":"added"}]'
   got=$(echo "$sample" | jq -r "$filter" | tr '
