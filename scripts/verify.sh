@@ -17,7 +17,13 @@ cd "$(git rev-parse --show-toplevel)" || exit 0
 mkdir -p .claude
 MAX_BLOCKS=${VERIFY_MAX_BLOCKS:-3}
 
-base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || git rev-parse HEAD)
+base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null) || base=""
+if [ -z "$base" ]; then
+  # Fail closed: without main to compare against, committed work would look like "nothing changed".
+  echo "verify: cannot find main to compare against; checking both sides" >&2
+  base=$(git rev-parse HEAD)
+  [ -z "${VERIFY_SIDES:-}" ] && VERIFY_SIDES="backend frontend"
+fi
 
 paths_for() { # side -> pathspecs (docs/api holds the OpenAPI contract that a backend test checks)
   case "$1" in
@@ -29,13 +35,15 @@ paths_for() { # side -> pathspecs (docs/api holds the OpenAPI contract that a ba
 fingerprint() { # side: hash of everything that differs from the base commit under that side's paths
   # shellcheck disable=SC2046
   { git diff "$base" -- $(paths_for "$1")
-    git ls-files -o --exclude-standard -- $(paths_for "$1") | while IFS= read -r f; do git hash-object -- "$f"; done
+    git ls-files -z -o --exclude-standard -- $(paths_for "$1") | while IFS= read -r -d '' f; do git hash-object -- "$f"; done
   } | sha1sum | cut -d' ' -f1
 }
 
 changed_sides() {
   local changed
-  changed=$({ git diff --name-only "$base" HEAD; git diff --name-only HEAD; git ls-files -o --exclude-standard; } | sort -u)
+  # -z and quotepath=off: git otherwise quotes unusual file names (octal escapes inside double quotes),
+  # which would not match the patterns below.
+  changed=$({ git -c core.quotepath=off diff -z --name-only "$base" HEAD; git -c core.quotepath=off diff -z --name-only HEAD; git -c core.quotepath=off ls-files -z -o --exclude-standard; } | tr '\0' '\n' | sort -u)
   echo "$changed" | grep -qE '^(backend/|docs/api/)' && echo backend
   echo "$changed" | grep -q '^frontend/' && echo frontend
   return 0
@@ -67,6 +75,10 @@ step() { # name dir command...
 }
 
 for side in $sides; do
+  case "$side" in
+    backend | frontend) ;;
+    *) echo "verify: unknown side '$side'" >&2; exit 2 ;;
+  esac
   fp=$(fingerprint "$side")
   if [ "$(cat ".claude/.verify-pass-$side" 2>/dev/null)" = "$fp" ]; then
     echo "verify: $side unchanged since it last passed, skipping." >&2
@@ -100,6 +112,7 @@ fi
 state=$(printf '%s' "$sides $(for s in $sides; do fingerprint "$s"; done)" | sha1sum | cut -d' ' -f1)
 prev=$(cut -d' ' -f1 .claude/.verify-blocked 2>/dev/null)
 count=$(cut -d' ' -f2 .claude/.verify-blocked 2>/dev/null)
+case "$count" in '' | *[!0-9]*) count=0 ;; esac # a planted state file must not reach the arithmetic below
 if [ "$prev" = "$state" ]; then count=$((count + 1)); else count=1; fi
 echo "$state $count" >.claude/.verify-blocked
 if [ "$count" -gt "$MAX_BLOCKS" ]; then
