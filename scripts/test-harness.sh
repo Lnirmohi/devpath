@@ -21,6 +21,8 @@ for f in .claude/.verify-pass-frontend .claude/.verify-blocked; do [ -f "$f" ] &
 
 # --- 1. The gated-path regex, taken straight from gate.yml so the test cannot drift from it ---
 eval "$(grep -E "^ +gated\+?=" .github/workflows/gate.yml | sed 's/^ *//')"
+eval "$(grep -E "^ +tests=" .github/workflows/gate.yml | sed 's/^ *//')"
+[ -n "${tests:-}" ] || { echo "FAIL  could not read the test-file pattern from gate.yml"; exit 1; }
 [ -n "${gated:-}" ] || { echo "FAIL  could not read the gated list from gate.yml"; exit 1; }
 
 must_gate=(
@@ -46,25 +48,66 @@ must_gate=(
   .github/workflows/gate.yml
   scripts/verify.sh
   scripts/test-harness.sh
+  scripts/reset-test-containers.sh
+  scripts/anything-new.sh
+  .githooks/post-checkout
+  Dockerfile
+  backend/gradlew
+  backend/gradlew.bat
+  backend/gradle.properties
+  backend/src/test/resources/application-test.yml
+  backend/src/test/resources/db/fixture.sql
+  docs/adr/0023-anything.md
+  docs/adr/template.md
+  docs/spec.md
+  frontend/src/auth/session.ts
+  frontend/src/auth/pages/SignIn.tsx
 )
 must_not_gate=(
   README.md
   docs/design/login-and-sessions-hld.md
-  docs/adr/0023-anything.md
   docs/security.md
+  docs/spec.md.bak
+  docs/specs/other.md
+  docs/adr-notes.md
   frontend/src/App.tsx
   frontend/src/api/schema.d.ts
   backend/src/main/java/dev/devpath/platform/outbox/OutboxProcessor.java
   backend/src/main/java/dev/devpath/platform/mail/EmailTemplates.java
   backend/src/test/java/dev/devpath/platform/mail/EmailTemplatesTest.java
-  scripts/reset-test-containers.sh
   somewhere/CLAUDE.md.bak/notes.txt
+  frontend/src/authors/list.ts
+  frontend/src/author.ts
+  docs/Dockerfile.md
+  backend/gradlew.txt
 )
 for p in "${must_gate[@]}"; do
   if echo "$p" | grep -Eq "$gated"; then ok "gated: $p"; else bad "should be gated but is not: $p"; fi
 done
 for p in "${must_not_gate[@]}"; do
   if echo "$p" | grep -Eq "$gated"; then bad "should NOT be gated but is: $p"; else ok "not gated: $p"; fi
+done
+
+deleted_tests=(
+  backend/src/test/java/dev/devpath/identity/LoginIT.java
+  backend/src/test/java/dev/devpath/anything/FooTest.java
+  frontend/src/app/App.test.tsx
+  frontend/src/auth/session.spec.ts
+  frontend/e2e/signup.spec.ts
+  frontend/tests/helpers.ts
+)
+not_tests=(
+  README.md
+  backend/src/main/java/dev/devpath/identity/web/AuthController.java
+  frontend/src/app/App.tsx
+  docs/design/login-and-sessions-lld.md
+  frontend/src/contest.ts
+)
+for p in "${deleted_tests[@]}"; do
+  if echo "$p" | grep -Eq "$tests"; then ok "test file: $p"; else bad "should count as a test file but does not: $p"; fi
+done
+for p in "${not_tests[@]}"; do
+  if echo "$p" | grep -Eq "$tests"; then bad "should NOT count as a test file but does: $p"; else ok "not a test file: $p"; fi
 done
 
 # --- 2. The gate script itself, run against a fake `gh` that records every call ---
@@ -82,6 +125,8 @@ case "$1" in
         case "$*" in
           *changedFiles*) echo "${FAKE_CHANGED:-3}" ;;
           *autoMergeRequest*) printf '%s' "${FAKE_ARMED:-}" ;;
+          *labels*) printf '%s
+' "${FAKE_LABELS:-}" ;;
         esac
         exit 0 ;;
       merge) [ "${FAKE_DISABLE_FAILS:-}" = 1 ] && case "$*" in *--disable-auto*) exit 1 ;; esac
@@ -133,6 +178,26 @@ if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squas
 
 run_gate draft "README.md" DRAFT=true
 if [ $code -eq 0 ] && ! did "--auto --squash" && ! did "--add-label"; then ok "gate: a draft PR does not get auto-merge"; else bad "gate: draft handling"; fi
+
+run_gate delete-test "README.md" FAKE_FILES="$(printf 'README.md
+backend/src/test/java/dev/devpath/FooTest.java')" FAKE_REMOVED="backend/src/test/java/dev/devpath/FooTest.java"
+if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: deleting a test file is gated"; else bad "gate: test deletion not gated"; fi
+
+run_gate delete-other "README.md" FAKE_REMOVED="docs/old-notes.md"
+if [ $code -eq 0 ] && did "--auto --squash"; then ok "gate: deleting a non-test file is not gated by itself"; else bad "gate: non-test deletion wrongly gated"; fi
+
+run_gate hold "README.md" FAKE_LABELS="hold"
+if [ $code -eq 0 ] && ! did "--auto --squash" && did "--disable-auto" && ! did "--remove-label" && ! did "--add-label"; then ok "gate: hold keeps auto-merge off and leaves every label alone"; else bad "gate: hold handling (exit $code)"; fi
+
+run_gate hold-by-hand "README.md" FAKE_LABELS="$(printf 'hold
+needs-architect')"
+if [ $code -eq 0 ] && ! did "--auto --squash" && ! did "--remove-label"; then ok "gate: a hand-added needs-architect label survives while on hold"; else bad "gate: hand-added label removed under hold"; fi
+
+run_gate hold-armed "README.md" FAKE_LABELS="hold" FAKE_ARMED=yes
+[ $code -ne 0 ] && ok "gate: hold fails if auto-merge cannot be switched off" || bad "gate: hold stayed green with auto-merge on"
+
+run_gate hold-gated "backend/src/main/resources/db/migration/V9__x.sql" FAKE_LABELS="hold"
+if [ $code -eq 0 ] && did "--add-label needs-architect" && ! did "--auto --squash"; then ok "gate: a gated PR on hold is still labeled"; else bad "gate: gated PR on hold"; fi
 
 # --- 3. scripts/verify.sh ---
 out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>&1)
