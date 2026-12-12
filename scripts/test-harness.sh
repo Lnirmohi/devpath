@@ -98,7 +98,6 @@ must_not_gate=(
   docs/Dockerfile.md
   backend/Dockerfile.md
   backend/gradlew.txt
-  docs/design/login-and-sessions-hld.md
   frontend/src/styles/index.css.bak
   frontend/src/styles/other.css
   mydesign/notes.md

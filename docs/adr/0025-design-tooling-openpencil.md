@@ -31,7 +31,7 @@ The frontend has only a few colour and radius tokens and no recorded design dire
 
 ## Consequences
 
-- The design file (`design/**`) and the theme file (`frontend/src/styles/index.css`) are architect decisions. PRs that change them are gated with `needs-architect` (ADR-0022).
+- The design file (`design/**`) and the theme file (`frontend/src/styles/index.css`) are architect decisions. This ADR extends the gated list in [ADR-0022](0022-path-gating-and-auto-merge.md) with those two paths, in `gate.yml`. The theme file is gated as a whole, so any PR that touches it, even a bug fix, waits for the architect.
 - `CLAUDE.md` tells agents never to hard-code colours, spacing or type, and to use the theme's CSS variables.
 - No design file or token changes are made by this ADR. The direction ADR and the first token PR come next.
 - The MCP server is per user, so each machine that wants agent access must install it.
