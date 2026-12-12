@@ -4,4 +4,4 @@ Work deliberately deferred until app development is complete (see [ADR-0020](adr
 
 ## Deferred tests
 
-_None yet._
+- Sign-up form parts (`Input`, `FormField`): visual variants and disabled styling. From FE - Sign-up screen.
