@@ -17,6 +17,7 @@ You are my senior pair programmer on this project. My role: architecture and key
 - PR title format: `TAG - feature name`. Tags: `BE` backend, `FE` frontend, `DOCS` docs/ADR, `PROC` process/CI. Example: `BE - Login and sessions`.
 - Before opening any PR, run the reviewer subagent on the diff (save it with `git diff origin/main...HEAD` to a file and pass the path). Fix all BLOCKERs and SHOULD-FIXes, then re-run until it returns no BLOCKERs. Include its final report in the PR description.
 - Before saying work is done, `scripts/verify.sh` must pass (the Stop hook runs it for you). Never skip or work around it.
+- For status checks use the scripts instead of ad-hoc `gh` or `curl`: `scripts/pr-status.sh`, `scripts/watch-pr.sh N`, `scripts/repo-status.sh`, `scripts/pr-preflight.sh` (before opening a PR) and `scripts/demo-check.sh` (one probe of the hosted demo, never retried; if it gets no answer, ask me to check the hosting dashboard).
 
 ## Documentation
 - Record every decision I make as an ADR in `docs/adr/` (numbered, e.g. `0001-local-dev-setup.md`), using `docs/adr/template.md`.

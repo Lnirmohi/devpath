@@ -52,6 +52,19 @@ jobs:
               return 1
             fi
           }
+          # grep exits 0 for a match, 1 for none and 2 for an error such as a broken pattern. An error must never
+          # read as "not gated", so it switches auto-merge off and fails the job. Matching ignores case because the
+          # developer machine is Windows, where .Claude/ and .claude/ are the same directory.
+          matches() {
+            local rc=0
+            grep -Eiq -- "$1" <<<"$2" || rc=$?
+            if [ "$rc" -gt 1 ]; then
+              echo "gate failed: invalid path pattern"
+              ensure_auto_merge_off || true
+              exit 1
+            fi
+            return "$rc"
+          }
           # Fail closed: any error switches auto-merge off before the job fails.
           trap 'echo "gate failed; switching auto-merge off"; ensure_auto_merge_off || true' ERR
 
@@ -75,8 +88,8 @@ jobs:
           tests='(^|/)(src/test|e2e|__tests__|tests?)/|\.(test|spec)\.[cm]?[jt]sx?$'
 
           reason=""
-          if grep -Eq "$gated" <<<"$files"; then reason="touches a gated path"; fi
-          if grep -Eq "$tests" <<<"$removed"; then reason="${reason:+$reason; }deletes a test file"; fi
+          if matches "$gated" "$files"; then reason="touches a gated path"; fi
+          if matches "$tests" "$removed"; then reason="${reason:+$reason; }deletes a test file"; fi
           # The files API lists at most 3000 files; beyond that a gated path could be hidden.
           if [ "$changed" -ge 3000 ]; then reason="${reason:+$reason; }too many changed files to inspect"; fi
           if [ "$FROM_FORK" = "true" ] || [ "$AUTHOR" != "$OWNER" ]; then reason="${reason:+$reason; }not authored by the repository owner on a branch of this repository"; fi
