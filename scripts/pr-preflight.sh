@@ -23,7 +23,8 @@ lines=$(git diff --numstat "$base...HEAD" | awk '
 all=$(git diff --shortstat "$base...HEAD" | sed 's/^ *//')
 
 # The gate's own patterns, taken from the workflow as it is on main.
-gate=$(git show "$base:.github/workflows/gate.yml" 2>/dev/null)
+# MSYS_NO_PATHCONV stops Git Bash from rewriting "origin/main:path" as a Windows path list.
+gate=$(MSYS_NO_PATHCONV=1 git show "$base:.github/workflows/gate.yml" 2>/dev/null)
 gated=""; tests=""
 if [ -n "$gate" ]; then
   eval "$(echo "$gate" | grep -E '^ +gated\+?=' | sed 's/^ *//')"
@@ -43,5 +44,6 @@ echo "branch: $branch | $files file(s) | $all"
 echo "counted lines (no docs/tests/generated): $lines of ~400 guideline$([ "$lines" -gt 400 ] && echo '  <-- over; explain or split')"
 echo "behind $base: $(git rev-list --count HEAD..$base) | ahead: $(git rev-list --count $base..HEAD)"
 if [ -n "$reasons" ]; then echo "gate: needs-architect ($reasons)"; else echo "gate: eligible for auto-merge"; fi
-echo "verify.sh would check: $(VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>/dev/null | sed 's/^verify would check: //;s/^$/nothing/')"
+sides=$(VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>/dev/null | sed 's/^verify would check: //')
+echo "verify.sh would check: ${sides:-nothing}"
 echo "title format: TAG - feature name (BE, FE, DOCS, PROC)"
