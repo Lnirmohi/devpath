@@ -46,7 +46,7 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 
 ## Quality harness
 
-- `scripts/verify.sh` checks the side that changed (backend `./gradlew check`; frontend lint, types, format, tests). Claude Code runs it as a `Stop` hook ([ADR-0020](docs/adr/0020-verify-before-done.md)); you can run it by hand, or force sides with `VERIFY_SIDES="backend frontend"`.
+- `scripts/verify.sh` checks the side that changed (backend `./gradlew check`; frontend lint, types, format, tests). Claude Code runs it as a `Stop` hook ([ADR-0023](docs/adr/0023-verify-before-done.md)); you can run it by hand, or force sides with `VERIFY_SIDES="backend frontend"`.
 - The read-only `reviewer` subagent in `.claude/agents/` reviews a diff before a PR is opened ([ADR-0021](docs/adr/0021-reviewer-subagent.md)).
 - PRs that touch migrations, security or identity code, config, the OpenAPI spec, dependencies or the harness itself get the `needs-architect` label, and auto-merge is switched off so only the architect merges them. The rest auto-merge once `all-checks` passes ([ADR-0022](docs/adr/0022-path-gating-and-auto-merge.md)).
 - `bash scripts/test-harness.sh` tests the gated-path list and `verify.sh`; CI runs it as the `harness` job.
