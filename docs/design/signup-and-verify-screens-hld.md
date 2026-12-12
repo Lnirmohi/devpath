@@ -60,7 +60,7 @@ flowchart LR
 ## 7. Open questions
 
 - Re-submitting the sign-up form is a de facto resend: the server sends a new verification link for an unverified address, but at most one email of a kind per account every 5 minutes. A repeat inside that window sends nothing and looks identical. The "Check your email" text therefore says: "Nothing arrived? Check spam, or wait 5 minutes and sign up again."
-- Whether to add a dedicated resend button is for the architect to decide.
+- Decided: no dedicated resend button for now; repeat sign-up is the path ([ADR-0024](../adr/0024-resend-verification-via-repeat-sign-up.md)).
 
 ## 8. Glossary
 
