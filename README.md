@@ -53,6 +53,12 @@ Run `pnpm exec playwright install chromium` once before the first `pnpm e2e`.
 - `bash scripts/test-harness.sh` tests the gated-path list and `verify.sh`; CI runs it as the `harness` job.
 - Status utilities (each prints a few lines): `scripts/pr-status.sh [N...]` (your open PRs, or the given ones), `scripts/watch-pr.sh N` (waits for checks, then one line), `scripts/repo-status.sh` (required checks, `strict`, labels, recent CI and gate runs), `scripts/pr-preflight.sh [diff-file]` (size, whether the gate would label the PR, behind-count; optionally saves the diff for the reviewer) and `DEMO_URL=... scripts/demo-check.sh` (one probe of the hosted demo; never retries).
 
+**Security notes for the scripts and hooks**
+
+- The scripts parse the gate's patterns with `sed` and never evaluate text as code. Arguments that reach `gh` or `curl` are validated (numeric PR numbers, plain http(s) URLs), and branch or label names from GitHub are stripped of control characters before printing. `scripts/test-harness.sh` fails if `eval` appears in a script or if a workflow `run:` block pastes a `${{ }}` expression.
+- The gate workflow reads only the changed-file list and labels through the API. It never checks out or runs PR code, and event data reaches it through environment variables.
+- **Trust boundary:** `.githooks/` (once `core.hooksPath` is set), the Stop hook in `.claude/settings.json` and `scripts/verify.sh` all execute code from the checked-out working tree. Do not check out an untrusted branch, such as a fork's PR, with them enabled; read it with `gh pr diff N` instead. The `needs-architect` gate keeps such changes out of `main`, but it does not protect a machine that has the branch checked out.
+
 **One-time repository setup (architect, run once, replace `OWNER/REPO` if needed):**
 
 ```bash

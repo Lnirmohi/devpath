@@ -10,6 +10,12 @@ set -u
 url=${1:-${DEMO_URL:-}}
 [ -n "$url" ] || { echo "usage: DEMO_URL=<url> scripts/demo-check.sh   (or pass the URL)" >&2; exit 2; }
 url=${url%/}
+# Only a plain http(s) URL: anything else (for example a leading "-" that curl would read as an option) is refused.
+case "$url" in
+  http://* | https://*) ;;
+  *) echo "demo-check: the URL must start with http:// or https://" >&2; exit 2 ;;
+esac
+case "$url" in *[!A-Za-z0-9._~:/?\&=%@+,-]*) echo "demo-check: the URL has unexpected characters" >&2; exit 2 ;; esac
 
 status() { # prints just the HTTP status code of a request; empty if no answer
   curl -s -m 40 -o /dev/null -D - "$@" 2>/dev/null | sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p'

@@ -67,6 +67,10 @@ step() { # name dir command...
 }
 
 for side in $sides; do
+  case "$side" in
+    backend | frontend) ;;
+    *) echo "verify: unknown side '$side'" >&2; exit 2 ;;
+  esac
   fp=$(fingerprint "$side")
   if [ "$(cat ".claude/.verify-pass-$side" 2>/dev/null)" = "$fp" ]; then
     echo "verify: $side unchanged since it last passed, skipping." >&2

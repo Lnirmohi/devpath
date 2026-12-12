@@ -17,6 +17,9 @@ if [ -z "$nums" ]; then
   exit 0
 fi
 for n in $nums; do
+  case "$n" in
+    '' | *[!0-9]*) echo "#$n: not a PR number"; continue ;;
+  esac
   gh pr view "$n" --json number,headRefName,state,mergeStateStatus,labels,autoMergeRequest,statusCheckRollup,mergedBy --jq '
     [.statusCheckRollup[] | (.conclusion // .state // .status)] as $c
     | "#\(.number) [\(.headRefName)] \(.state)"
@@ -26,4 +29,4 @@ for n in $nums; do
       + " fail=\([$c[] | select(. == "FAILURE" or . == "ERROR" or . == "CANCELLED")] | length)"
       + " pending=\([$c[] | select(. == "" or . == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED")] | length)"' 2>/dev/null \
     || echo "#$n: could not read (no such PR, or a gh error)"
-done
+done | tr -d '\000-\010\013-\037\177' # branch and label names come from GitHub; drop control characters

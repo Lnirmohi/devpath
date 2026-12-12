@@ -25,8 +25,8 @@ trap cleanup EXIT
 for f in .claude/.verify-pass-frontend .claude/.verify-blocked; do [ -f "$f" ] && mv "$f" "$saved/"; done
 
 # --- 1. The gated-path regex, taken straight from gate.yml so the test cannot drift from it ---
-eval "$(grep -E "^ +gated\+?=" .github/workflows/gate.yml | sed 's/^ *//')"
-eval "$(grep -E "^ +tests=" .github/workflows/gate.yml | sed 's/^ *//')"
+. scripts/lib/gate-patterns.sh
+read_gate_patterns "$(cat .github/workflows/gate.yml)"
 [ -n "${tests:-}" ] || { echo "FAIL  could not read the test-file pattern from gate.yml"; exit 1; }
 [ -n "${gated:-}" ] || { echo "FAIL  could not read the gated list from gate.yml"; exit 1; }
 
@@ -246,6 +246,29 @@ DEMO_URL=http://127.0.0.1:9 bash scripts/demo-check.sh >"$work/demo.out" 2>&1
 [ $? -eq 1 ] && grep -q "no answer within 40s" "$work/demo.out" && ok "demo-check: an unreachable demo exits 1 with one line" || bad "demo-check: unreachable case"
 env -u DEMO_URL bash scripts/demo-check.sh >/dev/null 2>&1
 [ $? -eq 2 ] && ok "demo-check: no URL exits 2" || bad "demo-check: missing URL did not exit 2"
+
+# --- 3b. Security regressions: no code from data, and hostile arguments are refused ---
+# No script may run text as code. (The pattern is built from pieces so this file does not match itself.)
+evalpat='(^|[[:space:];&|(])ev'"al"'[[:space:]]'
+if grep -nE "$evalpat" scripts/*.sh scripts/lib/*.sh .githooks/* >"$work/eval.out" 2>&1; then
+  bad "a script uses dynamic evaluation: $(head -1 "$work/eval.out")"
+else
+  ok "security: no script uses dynamic evaluation of text"
+fi
+# The workflows pass event data through env, never by pasting an expression into a run block.
+inject=$(for f in .github/workflows/*.yml; do
+  awk -v f="$f" '/^ +run:/ { r = 1; next } r && /^ {6}- |^ {4}[a-z-]+:/ { r = 0 } r && /\$\{\{/ { print f ": " $0 }' "$f"
+done)
+[ -z "$inject" ] && ok "security: no workflow run block pastes a \${{ }} expression" || bad "workflow run block uses an expression: $inject"
+# The pattern reader returns whole patterns.
+case "$gated" in '^('*')') ok "security: gated pattern is read whole, without evaluation" ;; *) bad "gated pattern looks wrong: $gated" ;; esac
+# Hostile arguments are data, not commands or options.
+out=$(bash scripts/pr-status.sh '1;echo INJECTED' 2>&1)
+case "$out" in *"not a PR number"*) echo "$out" | grep -qx "INJECTED" && bad "pr-status ran an injected command" || ok "security: pr-status refuses a non-numeric PR argument" ;; *) bad "pr-status accepted a hostile argument: $out" ;; esac
+bash scripts/watch-pr.sh 'abc' >/dev/null 2>&1; [ $? -eq 2 ] && ok "security: watch-pr refuses a non-numeric argument" || bad "watch-pr accepted a hostile argument"
+bash scripts/demo-check.sh '-oevil' >/dev/null 2>&1; [ $? -eq 2 ] && ok "security: demo-check refuses an option-like URL" || bad "demo-check accepted an option-like URL"
+bash scripts/demo-check.sh 'https://x.example/$(id)' >/dev/null 2>&1; [ $? -eq 2 ] && ok "security: demo-check refuses shell characters in the URL" || bad "demo-check accepted shell characters"
+VERIFY_SIDES='../../x' bash scripts/verify.sh >/dev/null 2>&1; [ $? -eq 2 ] && ok "security: verify refuses an unknown side before using it in a path" || bad "verify accepted an unknown side"
 
 # --- 4. scripts/verify.sh ---
 out=$(VERIFY_SIDES="backend frontend" VERIFY_DRY_RUN=1 bash scripts/verify.sh 2>&1)
