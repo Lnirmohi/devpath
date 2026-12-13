@@ -17,7 +17,8 @@ saved=$(mktemp -d)
 mkdir -p .claude
 # Put back any state files of the developer's own verify runs, even if this script is interrupted.
 cleanup() {
-  rm -f .claude/.verify-blocked .claude/.verify-pass-frontend
+  rm -f .claude/.verify-blocked .claude/.verify-pass-frontend scripts/zz-stray-sample.sh
+  git rm -q --cached -f scripts/zz-stray-sample.sh 2>/dev/null
   for f in "$saved"/.verify-*; do [ -f "$f" ] && mv "$f" .claude/; done
   rm -rf "$work" "$saved"
 }
@@ -305,8 +306,41 @@ n_read=$(grep -cE "^ +gated\+?='.*'$" .github/workflows/gate.yml)
 [ "$n_all" -eq "$n_read" ] && ok "security: every gated pattern line is read ($n_read of $n_all)" || bad "the pattern reader skipped a gated line ($n_read of $n_all)"
 # No stray control or non-ASCII bytes in anything that runs: a script written through a layer that mangles escapes
 # can end up with raw NUL or escape bytes. The one intentional exception is the failure markers in verify.sh.
-stray=$(LC_ALL=C grep -nE '[^[:print:][:space:]]' scripts/*.sh scripts/lib/*.sh .github/workflows/*.yml .githooks/* 2>/dev/null | grep -v 'What went wrong')
+. scripts/lib/stray-bytes.sh
+# shellcheck disable=SC2046
+stray=$(stray_in_files $(stray_scan_set))
 [ -z "$stray" ] && ok "security: no stray control or non-ASCII bytes in scripts, hooks and workflows" || bad "stray bytes found: $(echo "$stray" | head -2 | cut -c1-80)"
+# The scanner itself must catch bad bytes (ESC, NUL, non-ASCII) and pass clean text.
+printf 'ok line\nbad \033[2J line\n' >"$work/esc.sh"
+printf 'ok line\nnul \000 byte\n' >"$work/nul.sh"
+printf 'ok line\ncaf\303\251\n' >"$work/utf.sh"
+printf 'ok line\n\tindented\n' >"$work/clean.sh"
+hits=$(stray_in_files "$work/esc.sh" "$work/nul.sh" "$work/utf.sh" | wc -l)
+[ "$hits" -eq 3 ] && ok "stray-bytes: finds ESC, NUL and non-ASCII samples" || bad "stray-bytes found $hits of 3 bad samples"
+[ -z "$(stray_in_files "$work/clean.sh")" ] && ok "stray-bytes: passes clean text" || bad "stray-bytes flagged clean text"
+# verify.sh refuses (exit 2) when a script in the tree has a stray byte; the pre-commit hook refuses the same staged file.
+printf '#!/bin/sh\necho \033[2J\n' >scripts/zz-stray-sample.sh
+VERIFY_SIDES="" bash scripts/verify.sh >/dev/null 2>&1; vcode=$?
+git add -f scripts/zz-stray-sample.sh 2>/dev/null
+sh .githooks/pre-commit >/dev/null 2>&1; pcode=$?
+git rm -q --cached -f scripts/zz-stray-sample.sh 2>/dev/null; rm -f scripts/zz-stray-sample.sh
+[ "$vcode" -eq 2 ] && ok "stray-bytes: verify.sh exits 2 on a stray byte" || bad "verify.sh exit was $vcode on a stray byte"
+[ "$pcode" -eq 1 ] && ok "stray-bytes: pre-commit refuses a staged stray byte" || bad "pre-commit exit was $pcode on a stray byte"
+# pr-preflight.sh: the reviewer must have seen the current diff. A throwaway repo whose origin is itself stands in for GitHub.
+pf="$work/pf"; mkdir -p "$pf" && cp -r scripts "$pf/scripts"
+(cd "$pf" && git init -q -b main . && git -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1 && git -c user.email=t@t -c user.name=t commit -q -m base   && git remote add origin "$pf" && git fetch -q origin main && git switch -q -c feat && echo one >f.txt && git add f.txt   && git -c user.email=t@t -c user.name=t commit -q -m one)
+pre() { (cd "$pf" && bash scripts/pr-preflight.sh "$@" 2>&1); }
+out=$(pre); c=$?
+[ "$c" -eq 1 ] && echo "$out" | grep -q 'NEVER RUN' && ok "preflight: exits 1 when the reviewer never ran" || bad "preflight before review: exit $c"
+pre --reviewed >/dev/null
+out=$(pre); c=$?
+[ "$c" -eq 0 ] && echo "$out" | grep -q 'up to date' && ok "preflight: passes after --reviewed" || bad "preflight after review: exit $c"
+(cd "$pf" && echo two >>f.txt && git -c user.email=t@t -c user.name=t commit -qam two)
+out=$(pre); c=$?
+[ "$c" -eq 1 ] && echo "$out" | grep -q 'STALE' && ok "preflight: exits 1 and says STALE once the diff changes" || bad "preflight after a new commit: exit $c"
+# Polling lives in watch-pr.sh only; any other script that sleeps or watches would bring polling loops back.
+poll=$(grep -nE '(^|[[:space:];&|(])sleep[[:space:]]|--watch' scripts/*.sh scripts/lib/*.sh | grep -v '^scripts/watch-pr.sh:' | grep -v '^scripts/test-harness.sh:')
+[ -z "$poll" ] && ok "polling: only watch-pr.sh sleeps or watches" || bad "polling outside watch-pr.sh: $(echo "$poll" | head -1 | cut -c1-80)"
 # clean() strips escape sequences, bidi overrides, non-ASCII and over-long lines.
 . scripts/lib/clean.sh
 cleaned=$(printf 'a\033[2Jb\xe2\x80\xaec\xc2\x9bd\n' | clean)

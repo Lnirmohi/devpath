@@ -17,6 +17,17 @@ cd "$(git rev-parse --show-toplevel)" || exit 0
 mkdir -p .claude
 MAX_BLOCKS=${VERIFY_MAX_BLOCKS:-3}
 
+# Always first, and cheap: scripts, hooks and workflows must not contain stray control or non-ASCII bytes.
+# shellcheck source=lib/stray-bytes.sh
+. "$(git rev-parse --show-toplevel)/scripts/lib/stray-bytes.sh"
+# shellcheck disable=SC2046
+stray=$(stray_in_files $(stray_scan_set))
+if [ -n "$stray" ]; then
+  echo "verify: stray control or non-ASCII bytes in scripts, hooks or workflows (rewrite the file with the Write tool):" >&2
+  printf '%s\n' "$stray" | head -5 | cut -c1-120 >&2
+  exit 2
+fi
+
 base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null) || base=""
 if [ -z "$base" ]; then
   # Fail closed: without main to compare against, committed work would look like "nothing changed".

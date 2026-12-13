@@ -16,9 +16,10 @@ You are my senior pair programmer on this project. My role: architecture and key
 - Aim for about 400 changed lines excluding generated files and tests. Explain or split anything larger.
 - E2E tests belong to the frontend PR that delivers the user path.
 - PR title format: `TAG - feature name`. Tags: `BE` backend, `FE` frontend, `DOCS` docs/ADR, `PROC` process/CI. Example: `BE - Login and sessions`.
-- Before opening any PR, run the reviewer subagent on the diff (save it with `git diff origin/main...HEAD` to a file and pass the path). Fix all BLOCKERs and SHOULD-FIXes, then re-run until it returns no BLOCKERs. Include its final report in the PR description.
+- Before opening any PR, run the reviewer subagent on the diff (save it with `git diff origin/main...HEAD` to a file and pass the path). Fix all BLOCKERs and SHOULD-FIXes, then re-run until it returns no BLOCKERs. Then run `scripts/pr-preflight.sh --reviewed`; `scripts/pr-preflight.sh` fails while the reviewer has not seen the current diff. Include its final report in the PR description.
 - Before saying work is done, `scripts/verify.sh` must pass (the Stop hook runs it for you). Never skip or work around it.
-- For status checks use the scripts instead of ad-hoc `gh` or `curl`: `scripts/pr-status.sh`, `scripts/watch-pr.sh N`, `scripts/repo-status.sh`, `scripts/pr-preflight.sh` (before opening a PR) and `scripts/demo-check.sh` (one probe of the hosted demo, never retried; if it gets no answer, ask me to check the hosting dashboard).
+- For status checks, PR preflight and polling use the scripts in `scripts/` (list: `scripts/README.md`), never ad-hoc `gh`, `curl` or sleep loops. `scripts/demo-check.sh` probes the hosted demo once, never retried; if it gets no answer, ask me to check the hosting dashboard.
+- Write scripts and hooks with the Write tool, never an inline `python -` or `cat >` heredoc (they have injected stray control bytes).
 
 ## Documentation
 - Record every decision I make as an ADR in `docs/adr/` (numbered, e.g. `0001-local-dev-setup.md`), using `docs/adr/template.md`.
