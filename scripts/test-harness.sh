@@ -366,14 +366,20 @@ out=$(pre); c=$?
 out=$(pre); c=$?
 [ "$c" -eq 1 ] && echo "$out" | grep -q 'STALE' && ok "preflight: exits 1 and says STALE once the diff changes" || bad "preflight after a new commit: exit $c"
 # Every workflow action is pinned to a 40-character commit SHA (a tag can be moved), with its version as a comment.
-unpinned=$(grep -hE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows/*.yml | grep -vE 'uses:[[:space:]]+[^[:space:]@]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]' | grep -vE 'uses:[[:space:]]+\./')
+# unpinned_uses <file>...: prints each `uses:` line that is not pinned that way (local ./ actions are exempt).
+unpinned_uses() {
+  grep -hE '^[[:space:]]*(-[[:space:]]+)?uses:' "$@" | grep -vE 'uses:[[:space:]]+[^[:space:]@]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]' | grep -vE 'uses:[[:space:]]+\./'
+}
+unpinned=$(unpinned_uses .github/workflows/*.yml)
 [ -z "$unpinned" ] && ok "actions: every workflow action is pinned to a commit SHA" || bad "unpinned action: $(echo "$unpinned" | head -1 | cut -c1-100)"
 printf '%s\n' '      - uses: actions/checkout@v7' '      - uses: a/b@3d3c42e5aac5ba805825da76410c181273ba90b1' >"$work/unpinned.yml"
-n_unp=$(grep -hE '^[[:space:]]*(-[[:space:]]+)?uses:' "$work/unpinned.yml" | grep -vE 'uses:[[:space:]]+[^[:space:]@]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]' | wc -l)
+n_unp=$(unpinned_uses "$work/unpinned.yml" | wc -l)
 [ "$n_unp" -eq 2 ] && ok "actions: the pin check flags a tag and a SHA without a version comment" || bad "pin check flagged $n_unp of 2 bad samples"
-# The harness job also runs main's copy of the harness against this tree (ADR-0027), on pull requests.
-grep -q 'git show FETCH_HEAD:scripts/test-harness.sh' .github/workflows/ci.yml && grep -q "github.event_name == 'pull_request'" .github/workflows/ci.yml \
-  && ok "ci: the harness job runs the base branch's harness copy on pull requests" || bad "ci.yml no longer runs the base branch's harness copy"
+# The harness job also runs main's copy of the harness against this tree (ADR-0027), on pull requests. Only the harness
+# job's own lines count, and `if: false` anywhere in it fails the check. It is still a tripwire: .github/ is gated.
+hjob=$(awk '/^  harness:/ { r = 1; next } r && /^  [a-z-]+:/ { r = 0 } r' .github/workflows/ci.yml)
+echo "$hjob" | grep -q 'git show FETCH_HEAD:scripts/test-harness.sh' && echo "$hjob" | grep -q "if: github.event_name == 'pull_request'" && ! echo "$hjob" | grep -Eq 'if:.*false' \
+  && ok "ci: the harness job runs the base branch's harness copy on pull requests" || bad "the harness job no longer runs the base branch's harness copy"
 # Polling lives in watch-pr.sh only; any other script that sleeps or watches would bring polling loops back.
 poll=$(grep -nE '(^|[[:space:];&|(])sleep[[:space:]]|--watch' scripts/*.sh scripts/lib/*.sh | grep -v '^scripts/watch-pr.sh:' | grep -v '^scripts/test-harness.sh:')
 [ -z "$poll" ] && ok "polling: only watch-pr.sh sleeps or watches" || bad "polling outside watch-pr.sh: $(echo "$poll" | head -1 | cut -c1-80)"

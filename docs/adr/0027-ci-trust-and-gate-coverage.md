@@ -25,7 +25,7 @@ ADR-0022 left four known limits from the security review of 2026-12-12: paths th
 
 ## Consequences
 
-- The floor does not protect against a PR that edits `ci.yml` to remove the floor step. `.github/**` is gated, so the architect sees that edit; the `gate` workflow runs from `main` and cannot be skipped by a PR.
+- The floor does not protect against a PR that edits `ci.yml` to remove the floor step, and the harness check for the step is a tripwire (it reads the harness job's lines, not the workflow's behaviour). `.github/**` is gated, so the architect sees that edit; the `gate` workflow runs from `main` and cannot be skipped by a PR.
 - When a PR changes behaviour that `main`'s harness tests, the floor step fails. The architect decides, and the next PR runs against the updated copy.
 - New pinned actions must come with a version comment, or the harness fails.
 - ADR-0022's "known limits" bullet is resolved by this ADR.
