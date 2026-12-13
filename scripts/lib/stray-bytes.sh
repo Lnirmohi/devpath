@@ -10,7 +10,7 @@ stray_in_stdin() {
   # Only verify.sh may carry the marker line; the same phrase anywhere else is not exempt.
   local keep='^$'
   case "$1" in scripts/verify.sh | */scripts/verify.sh) keep='What went wrong' ;; esac
-  LC_ALL=C grep -anE '[^[:print:][:space:]]' | grep -v "$keep" | while IFS= read -r line; do
+  LC_ALL=C grep -anE '[^[:print:][:space:]]' | grep -av "$keep" | while IFS= read -r line; do
     printf '%s:%s\n' "$1" "$line"
   done
   return 0
