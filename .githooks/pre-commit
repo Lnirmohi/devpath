@@ -1,0 +1,21 @@
+#!/bin/sh
+# Refuses a commit whose staged scripts, hooks or workflows contain stray control or non-ASCII bytes.
+# Active once you run `git config core.hooksPath .githooks` (see README). scripts/verify.sh runs the same scan.
+root=$(git rev-parse --show-toplevel) || exit 0
+# During a rebase onto a commit without the scan library there is nothing to run; do not block every commit.
+[ -f "$root/scripts/lib/stray-bytes.sh" ] || exit 0
+# shellcheck source=../scripts/lib/stray-bytes.sh
+. "$root/scripts/lib/stray-bytes.sh"
+bad=""
+for f in $(git diff --cached --name-only --diff-filter=ACM -- 'scripts/*.sh' 'scripts/lib/*.sh' '.githooks/*' '.github/workflows/*.yml'); do
+  hit=$(git show ":$f" | stray_in_stdin "$f")
+  [ -n "$hit" ] && bad="$bad$hit
+"
+done
+if [ -n "$bad" ]; then
+  echo "pre-commit: stray control or non-ASCII bytes in staged files:" >&2
+  printf '%s' "$bad" | head -5 | cut -c1-120 >&2
+  echo "Rewrite the file with the Write tool, not an inline script." >&2
+  exit 1
+fi
+exit 0
