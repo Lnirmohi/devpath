@@ -21,12 +21,26 @@ MAX_BLOCKS=${VERIFY_MAX_BLOCKS:-3}
 # shellcheck source=lib/stray-bytes.sh
 . "$(git rev-parse --show-toplevel)/scripts/lib/stray-bytes.sh"
 # shellcheck disable=SC2046
-stray=$(stray_in_files $(stray_scan_set))
+stray=""
+[ -z "${VERIFY_DRY_RUN:-}" ] && stray=$(stray_in_files $(stray_scan_set))
 if [ -n "$stray" ]; then
+  # Counted like every other failure: it blocks at most MAX_BLOCKS times for the same bytes, then lets the stop through.
+  sstate=$(printf '%s' "$stray" | sha1sum | cut -d' ' -f1)
+  sprev=$(cut -d' ' -f1 .claude/.verify-stray 2>/dev/null)
+  scount=$(cut -d' ' -f2 .claude/.verify-stray 2>/dev/null)
+  case "$scount" in '' | *[!0-9]*) scount=0 ;; esac
+  if [ "$sprev" = "$sstate" ]; then scount=$((scount + 1)); else scount=1; fi
   echo "verify: stray control or non-ASCII bytes in scripts, hooks or workflows (rewrite the file with the Write tool):" >&2
   printf '%s\n' "$stray" | head -5 | cut -c1-120 >&2
+  if [ "$scount" -gt "$MAX_BLOCKS" ]; then
+    rm -f .claude/.verify-stray
+    printf '{"systemMessage":"verify: stray bytes still present after %s blocked attempts. Letting this stop through. This work is NOT verified."}\n' "$MAX_BLOCKS"
+    exit 0
+  fi
+  echo "$sstate $scount" >.claude/.verify-stray
   exit 2
 fi
+rm -f .claude/.verify-stray
 
 base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null) || base=""
 if [ -z "$base" ]; then

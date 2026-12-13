@@ -7,7 +7,10 @@
 # stray_in_stdin <label>   reads text on stdin; prints "label:line:text" for each offending line
 # stray_in_files <file>... same, for files that exist (missing files are skipped)
 stray_in_stdin() {
-  LC_ALL=C grep -anE '[^[:print:][:space:]]' | grep -v 'What went wrong' | while IFS= read -r line; do
+  # Only verify.sh may carry the marker line; the same phrase anywhere else is not exempt.
+  local keep='^$'
+  case "$1" in scripts/verify.sh | */scripts/verify.sh) keep='What went wrong' ;; esac
+  LC_ALL=C grep -anE '[^[:print:][:space:]]' | grep -v "$keep" | while IFS= read -r line; do
     printf '%s:%s\n' "$1" "$line"
   done
   return 0

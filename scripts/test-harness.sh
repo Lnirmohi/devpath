@@ -17,7 +17,7 @@ saved=$(mktemp -d)
 mkdir -p .claude
 # Put back any state files of the developer's own verify runs, even if this script is interrupted.
 cleanup() {
-  rm -f .claude/.verify-blocked .claude/.verify-pass-frontend scripts/zz-stray-sample.sh
+  rm -f .claude/.verify-blocked .claude/.verify-stray .claude/.verify-pass-frontend scripts/zz-stray-sample.sh
   git rm -q --cached -f scripts/zz-stray-sample.sh 2>/dev/null
   for f in "$saved"/.verify-*; do [ -f "$f" ] && mv "$f" .claude/; done
   rm -rf "$work" "$saved"
@@ -320,12 +320,21 @@ hits=$(stray_in_files "$work/esc.sh" "$work/nul.sh" "$work/utf.sh" | wc -l)
 [ -z "$(stray_in_files "$work/clean.sh")" ] && ok "stray-bytes: passes clean text" || bad "stray-bytes flagged clean text"
 # verify.sh refuses (exit 2) when a script in the tree has a stray byte; the pre-commit hook refuses the same staged file.
 printf '#!/bin/sh\necho \033[2J\n' >scripts/zz-stray-sample.sh
-VERIFY_SIDES="" bash scripts/verify.sh >/dev/null 2>&1; vcode=$?
+rm -f .claude/.verify-stray
+VERIFY_MAX_BLOCKS=1 VERIFY_SIDES="" bash scripts/verify.sh >/dev/null 2>&1; vcode=$?
+VERIFY_MAX_BLOCKS=1 VERIFY_SIDES="" bash scripts/verify.sh >/dev/null 2>&1; vcode2=$?
+VERIFY_DRY_RUN=1 VERIFY_SIDES="backend" bash scripts/verify.sh >/dev/null 2>&1; dcode=$?
+rm -f .claude/.verify-stray
 git add -f scripts/zz-stray-sample.sh 2>/dev/null
 sh .githooks/pre-commit >/dev/null 2>&1; pcode=$?
 git rm -q --cached -f scripts/zz-stray-sample.sh 2>/dev/null; rm -f scripts/zz-stray-sample.sh
 [ "$vcode" -eq 2 ] && ok "stray-bytes: verify.sh exits 2 on a stray byte" || bad "verify.sh exit was $vcode on a stray byte"
 [ "$pcode" -eq 1 ] && ok "stray-bytes: pre-commit refuses a staged stray byte" || bad "pre-commit exit was $pcode on a stray byte"
+[ "$vcode2" -eq 0 ] && ok "stray-bytes: the same stray byte is let through after the block limit" || bad "verify.sh second exit was $vcode2, expected 0"
+[ "$dcode" -eq 0 ] && ok "stray-bytes: a dry run skips the scan" || bad "dry run exit was $dcode with a stray byte present"
+marker=$(printf 'What went wrong \033\n' | stray_in_stdin other.sh)
+exempt=$(printf 'What went wrong \033\n' | stray_in_stdin scripts/verify.sh)
+[ -n "$marker" ] && [ -z "$exempt" ] && ok "stray-bytes: the marker-line exemption applies to verify.sh only" || bad "marker exemption scope is wrong"
 # pr-preflight.sh: the reviewer must have seen the current diff. A throwaway repo whose origin is itself stands in for GitHub.
 pf="$work/pf"; mkdir -p "$pf" && cp -r scripts "$pf/scripts"
 (cd "$pf" && git init -q -b main . && git -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1 && git -c user.email=t@t -c user.name=t commit -q -m base   && git remote add origin "$pf" && git fetch -q origin main && git switch -q -c feat && echo one >f.txt && git add f.txt   && git -c user.email=t@t -c user.name=t commit -q -m one)
