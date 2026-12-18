@@ -52,7 +52,7 @@ The options and trade-offs behind each follow-up decision, with the architect's 
 
 **Recommendation at the time:** the official MCP Java SDK, core module. A spike checks that its current release works with Java 25, Spring Boot 4.1 and Jakarta Servlet 6.1; this was not verified when written.
 
-**Decided: the official MCP Java SDK, core module** (release 2.2.1 on Maven Central, 2026-12-10). A short spike checks Java 25, Spring Boot 4.1 and Servlet compatibility before Slice 4 builds on it. If it fails, this returns to the architect.
+**Decided: the official MCP Java SDK, core module** (release 2.2.1 per Maven Central's metadata, 2026-12-10; the sources below were not checked against full pages). A short spike checks Java 25, Spring Boot 4.1 and Servlet compatibility before Slice 4 builds on it. If it fails, this returns to the architect.
 
 ### (b) How MCP clients authenticate to DevPath
 
