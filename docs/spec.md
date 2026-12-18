@@ -200,9 +200,9 @@ Agents build; you write the tickets, review every PR and merge. Each slice ends 
 - [ ] OpenAPI, ADRs and docs updated
 - [ ] Reviewed by you; agent summary explains what changed and why
 
-## Open decisions
+## Decisions
 
-These have proposed defaults. Each becomes an ADR before its slice starts.
+Rows marked Decided are kept for traceability. Any other row has a proposed default and becomes an ADR before its slice starts.
 
 | Decision | Proposed default | Needed by |
 | --- | --- | --- |
