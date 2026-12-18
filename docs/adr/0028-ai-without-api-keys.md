@@ -1,7 +1,7 @@
 # ADR-0028: AI without API keys
 
 - **Status:** Accepted
-- **Open items:** decisions (a) to (g) below are waiting on the architect; the decision above does not depend on them.
+- **Follow-up decisions (a) to (g):** decided by the architect on 2026-12-18; see "Decisions" below.
 - **Date:** 2026-12-18
 
 ## Context
@@ -32,15 +32,15 @@ DevPath never holds or calls an AI API key: not a user's, not the maintainer's. 
 
 - Spring AI, `AiProvider`, the per-workspace token budget and the `ai_run` table leave the spec. Redis Streams were planned for AI jobs (ADR-0010); open decision (e) covers what replaces them.
 - Every source writes the same `ai_proposal`, with a `source` of `rule`, `scenario`, `mcp` or `pasted`. The approval step is the one safety control, and it is the same for all four.
-- The MCP server is a new attack surface that faces other people's software. Its safety rules are in the spec ("MCP safety") and its authentication is open decision (b).
+- The MCP server is a new attack surface that faces other people's software. Its safety rules are in the spec ("MCP safety") and its authentication is personal access tokens, decision (b).
 - `docs/security.md` still lists AI features as out of scope. The threat model gets an MCP and paste-intake section before the MCP part of Slice 4 starts; the safety rules in the spec are its starting point.
 - Prompt injection stays harmless to data: text from a PR, a document or an AI client can only create a proposal. A person still reads it before anything changes.
 - The AI reviewer posting PR comments is gone. Review notes now come in as proposals (open decision (f)).
 - Superseded in part: ADR-0002 (the Spring AI version line) and ADR-0010 (Redis Streams for AI jobs).
 
-## Open decisions
+## Decisions
 
-Options and recommendations. Nothing below is decided.
+The options and trade-offs behind each follow-up decision, with the architect's choice. Each is also reflected in the spec.
 
 ### (a) MCP library
 
@@ -51,6 +51,8 @@ Options and recommendations. Nothing below is decided.
 | Hand-written JSON-RPC over HTTP | No new dependency | DevPath tracks protocol changes itself; easy to get wrong |
 
 **Recommendation:** the official MCP Java SDK, core module. Before the choice is final, check on Maven Central that its current release works with Java 25, Spring Boot 4.1 and Jakarta Servlet 6.1; this has not been verified.
+
+**Decided: the official MCP Java SDK, core module** (release 2.2.1 on Maven Central, 2026-12-10). A short spike checks Java 25, Spring Boot 4.1 and Servlet compatibility before Slice 4 builds on it. If it fails, this returns to the architect.
 
 ### (b) How MCP clients authenticate to DevPath
 
@@ -64,7 +66,11 @@ This is a security decision. No recommendation is made. Verify the MCP authoriza
 
 What decides it: whether the demo must work with hosted chat clients (not only coding agents); and how much authorization-server code the maintainer will own.
 
-The spec's "MCP safety" section currently assumes scoped, revocable, per-user and per-project access, proposal-only rights, rate limits on intake and schema validation. These are constraints for the architect to confirm or change together with this decision, not settled. Tokens, if used, would be stored hashed and shown once. The data model gains an access-credential entity once this is decided.
+The spec's "MCP safety" section currently assumes scoped, revocable, per-user and per-project access, proposal-only rights, rate limits on intake and schema validation. **Decided: personal access tokens only.** Consequences:
+
+- Hosted chat clients that connect only through OAuth are out of scope for v1. Coding agents that send a header, and the copy-paste fallback, cover the use. Adding OAuth later needs its own ADR.
+- A token belongs to one user and one project, can only create proposals, and has an expiry. It is stored hashed, shown once at creation, and can be revoked. Each use updates `last_used_at`. The per-user and per-project intake rate limits apply per token.
+- The token entity and its fields are designed in the Slice 4 LLD, for the architect's approval. It is a security-sensitive change, so it is gated like identity code.
 
 ### (c) Rules that ship in v1
 
@@ -75,6 +81,8 @@ The spec's "MCP safety" section currently assumes scoped, revocable, per-user an
 
 **Recommendation:** in Slice 4 ship: missing acceptance criteria; criteria that are not testable (a simple wording check with a clear explanation); PRD missing non-goals, error cases or success metrics; oversized ticket; sprint without a goal. Ship "Done with an unmerged or unreviewed PR" in Slice 5. Drop "dependency cycle" as a rule and replace it with "blocked for a long time by an open dependency". Cycles are already blocked in the database.
 
+**Decided: the recommendation.**
+
 ### (d) Scenarios in v1
 
 | Option | For | Against |
@@ -84,6 +92,8 @@ The spec's "MCP safety" section currently assumes scoped, revocable, per-user an
 | 12 or more | Long replay value | Writing and review cost with little v1 gain |
 
 **Recommendation:** 8.
+
+**Decided: 8.**
 
 ### (e) Background jobs after AI jobs are gone
 
@@ -96,6 +106,8 @@ ADR-0010 planned Redis Streams for AI jobs from Slice 4. Scenario delivery is on
 
 **Recommendation:** keep the Postgres outbox, add a simple scheduler for scenario delivery, and drop Redis Streams from the plan unless a later need appears.
 
+**Decided: the recommendation.** This supersedes the Redis Streams part of ADR-0010.
+
 ### (f) What replaces the AI reviewer's PR comments
 
 The decision names review notes as something an MCP client can submit but does not say what happens to them. This ADR and the spec assume: a review note is a proposal; once a person approves it, DevPath posts it on the GitHub PR as the GitHub App. Say so if that is wrong.
@@ -107,6 +119,8 @@ The decision names review notes as something an MCP client can submit but does n
 
 **Recommendation:** the assumed option.
 
+**Decided: the assumed option.** An approved review note is posted to the GitHub PR by DevPath as the GitHub App, after a person approves it.
+
 ### (g) `ai_run` and the proposal record
 
 `ai_run` stored provider, model, tokens and latency for calls DevPath no longer makes, so it is removed. Proposal `source` is set by the decision.
@@ -117,6 +131,8 @@ The decision names review notes as something an MCP client can submit but does n
 | `source` plus `source_ref` (rule id, scenario id, or MCP client name) and `submitted_by` | Auditing, rate limiting per user, and "why was this suggested" | Two more columns |
 
 **Recommendation:** `source` plus `source_ref` and `submitted_by`.
+
+**Decided: the recommendation.** `source_ref` holds the rule id, scenario id, or the token that submitted an MCP proposal.
 
 ## Sources
 
