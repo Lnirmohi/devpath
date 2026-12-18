@@ -633,7 +633,7 @@ Local API docs (dev profile only): `http://localhost:8080/v3/api-docs`.
 | Different email provider | Set `SPRING_MAIL_*`. Or add another `EmailSender` implementation. |
 | Different breach source | Implement `BreachedPasswords`. |
 | Real-time features (Slice 2) | Redis pub/sub; not started. |
-| Redis Streams (Slice 4) | A second queue beside the Postgres outbox ([ADR-0010](../adr/0010-email-and-outbox.md)). |
+| Scheduled jobs (Slice 4) | A simple scheduler beside the Postgres outbox; no Redis Streams ([ADR-0028](../adr/0028-ai-without-api-keys.md)). |
 
 Rules to keep ([ADR-0017](../adr/0017-pull-request-scope.md), `CLAUDE.md`): one concern per PR, contract changes ship with the backend PR, schema changes need an ADR first.
 

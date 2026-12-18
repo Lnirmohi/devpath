@@ -47,7 +47,7 @@ One project moves through six stages. Each stage ends in something concrete the 
 | DevPath MCP server | Lets the user's own AI client read project data and submit tickets, PRD comments or review notes as proposals | Applies a change; lets a client act as the user |
 | Copy-paste fallback | Generates a prompt with project context; validates the pasted answer against a JSON schema and shows it as a proposal | Calls an AI service; accepts an answer that fails the schema |
 
-Rule guidance appears at the moment it matters. Example: moving a ticket to Done with an unreviewed PR shows why review comes first, and offers to request one.
+Rule guidance appears at the moment it matters. Example (Slice 5, once PR data exists): moving a ticket to Done with an unreviewed PR shows why review comes first, and offers to request one.
 
 ## Modules and features
 
@@ -126,8 +126,8 @@ Postgres holds all state. Every mutable row carries `version` for optimistic loc
 | Release | environment | project, name, url |
 | Release | deployment | environment, release, commit sha, status, deployed\_at |
 | Release | release | project, semver, notes, released\_at |
-| Proposals | ai\_proposal | project, kind, target, payload (JSON), source (rule, scenario, mcp, pasted), status (pending, approved, rejected, applied), decided\_by, source\_ref (rule id, scenario id, or the token that submitted it), submitted\_by |
-| Proposals | mcp\_access\_token | Personal access token: user, project, token\_hash, expires\_at, revoked\_at, last\_used\_at. Fields are designed in the Slice 4 LLD and approved there ([ADR-0028](adr/0028-ai-without-api-keys.md)) |
+| Proposals | ai\_proposal | project, kind, target, payload (JSON), source (rule, scenario, mcp, pasted), status (pending, approved, rejected, applied), decided\_by, source\_ref (rule id, scenario id, or the MCP client name; the token id if no client name is known; never a token secret or hash), submitted\_by |
+| Proposals | mcp\_access\_token | Personal access token for MCP clients. Table and fields are designed in the Slice 4 LLD and approved there ([ADR-0028](adr/0028-ai-without-api-keys.md)) |
 | System | activity\_event | actor (user or system), entity, action, diff (JSON), at |
 | System | outbox\_event | aggregate, type, payload, attempts, next\_attempt\_at, published\_at, dead |
 | System | idempotency\_record | key, user, request hash, response, expires\_at (Redis, with Postgres fallback) |
@@ -167,8 +167,8 @@ Users sign in with email and password. GitHub is connected separately per reposi
 **MCP safety.** DevPath holds no AI key and calls no AI provider; an AI client is someone else's software talking to DevPath, so treat it as untrusted input.
 
 - An MCP client can only create proposals. It can never approve or apply one, edit data directly, or change roles or access.
-- Access is scoped and revocable, per user and per project. A client sees only what its user can see, and only the project it was granted. Clients authenticate with personal access tokens: one user, one project, proposal-only, with an expiry, stored hashed, shown once and revocable ([ADR-0028](adr/0028-ai-without-api-keys.md)). OAuth is out of v1.
-- Rate limits apply to proposal intake (MCP and pasted), per user and per project. Pending proposals per project are capped.
+- Access is scoped and revocable, per user and per project. A client sees only what its user can see, and only the project it was granted. Clients authenticate with personal access tokens, proposal-only; OAuth is out of v1 ([ADR-0028](adr/0028-ai-without-api-keys.md)). Token expiry, hashing, show-once and `last_used_at` are proposed for the Slice 4 LLD and wait for the architect's approval there.
+- Rate limits apply to proposal intake (MCP and pasted), per user and per project. A cap on pending proposals per project is proposed for the Slice 4 LLD.
 - Everything a client or a paste submits is validated against a JSON schema before it becomes a proposal. Text is length-limited and Markdown is sanitized the same way as other user text.
 - Prompt injection from PR text, documents or a client's own output cannot trigger writes, because every write needs a person's approval. The approval screen shows the proposal's source.
 - `docs/security.md` gets an MCP and paste-intake section before the MCP part of Slice 4 starts.
@@ -182,7 +182,7 @@ Agents build; you write the tickets, review every PR and merge. Each slice ends 
 2. **Slice 1, Identity.** Sign-up, verification, login, reset, rotation, TabSafe, BackButton, QuietLogin, active-devices screen.
 3. **Slice 2, Workspace and planning.** Workspaces, roles, LiveRoles, projects, PRD editor, documents with revisions.
 4. **Slice 3, Work.** Issues, board, sprints, dependencies, real-time board, EditGuard, SafeSubmit, activity history.
-5. **Slice 4, Proposals, rules and MCP.** Four parts, on one proposal flow with approval (`source`: rule, scenario, mcp, pasted): the rules engine with written explanations; the scenario library with its background delivery job; the DevPath MCP server (scoped, revocable access; proposal-only; rate limits; schema validation); copy-paste intake with prompt generation and JSON-schema validation. v1 ships five rules and eight scenarios.
+5. **Slice 4, Proposals, rules and MCP.** Four parts, on one proposal flow with approval (`source`: rule, scenario, mcp, pasted): the rules engine with written explanations; the scenario library with its background delivery job; the DevPath MCP server (scoped, revocable access; proposal-only; rate limits; schema validation); copy-paste intake with prompt generation and JSON-schema validation. v1 ships the five rules listed under open decisions, plus "blocked for a long time by an open dependency" (the replacement for the cycle rule), and eight scenarios.
 6. **Slice 5, GitHub.** GitHub App, webhooks, PR linking, status automation, rules that need PR data (Done with an unmerged or unreviewed PR), and approved review notes posted to GitHub.
 7. **Slice 6, Releases.** Environments, deploy records, versions, generated notes and changelog.
 8. **Slice 7, Polish.** Offline queue, StaleTab, accessibility pass, empty states, onboarding, demo project, README and bug write-ups.
@@ -217,10 +217,10 @@ These have proposed defaults. Each becomes an ADR before its slice starts.
 | Identity design | Decided: data model, tokens, hashing, endpoints, throttling, client IP ([ADR-0011](adr/0011-identity-data-model.md) to [ADR-0016](adr/0016-device-labels-and-client-ip.md)) | Slice 1 |
 | MCP library | Decided: official MCP Java SDK, core module; a spike checks Java 25 and Boot 4.1 first ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
 | How MCP clients authenticate | Decided: personal access tokens only; OAuth is out of v1 and needs its own ADR ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
-| Rules in v1 | Decided: five in Slice 4 (missing criteria, non-testable criteria, PRD sections, oversized ticket, sprint without a goal), the PR rule in Slice 5, no cycle rule ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| Rules in v1 | Decided: five in Slice 4 (missing criteria, non-testable criteria, PRD sections, oversized ticket, sprint without a goal) plus "blocked for a long time by an open dependency" in place of a cycle rule, and the PR rule in Slice 5 ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
 | Scenarios in v1 | Decided: 8 ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
 | Background jobs without AI jobs | Decided: Postgres outbox plus a simple scheduler; no Redis Streams ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
 | AI reviewer replacement | Decided: approved review notes are posted to GitHub by DevPath ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 5 |
 | Proposal record fields | Decided: `source`, `source_ref`, `submitted_by`; `ai_run` removed ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
-| Intake rate limits | Per-user, per-project and per-token limits on MCP and pasted proposals; numbers to set in the Slice 4 LLD | Slice 4 |
+| Intake rate limits | Per-user and per-project limits on MCP and pasted proposals (a per-token limit is proposed); numbers to set in the Slice 4 LLD | Slice 4 |
 | Demo access | Seeded demo workspace with read-only guest login | Slice 7 |
