@@ -34,7 +34,7 @@ One project moves through six stages. Each stage ends in something concrete the 
 1. **Start a project.** Name, idea, target users, stack. Connect a GitHub repository (new or existing).
 2. **Plan.** Write a PRD from a guided template. The rules engine flags gaps (missing non-goals, error cases or success metrics) and missing acceptance criteria, and explains why each matters.
 3. **Break down.** The user's connected AI client, or a pasted AI answer, proposes epics, stories and tasks from the PRD. The user reviews, edits and approves before anything is created.
-4. **Build.** Work moves across the board. Branches and PRs link to tickets automatically. Review notes written against the ticket's acceptance criteria arrive as proposals. Whether DevPath posts an approved note on the PR is open decision (f) in ADR-0028 (assumed yes).
+4. **Build.** Work moves across the board. Branches and PRs link to tickets automatically. Review notes written against the ticket's acceptance criteria arrive as proposals. Once a person approves a note, DevPath posts it on the PR as the GitHub App ([ADR-0028](adr/0028-ai-without-api-keys.md)).
 5. **Release.** Merged work is grouped into a release. Release notes and a changelog are generated, and deploys to dev, staging and production are recorded.
 6. **Reflect.** A retrospective compares what was planned with what shipped and feeds the next cycle.
 
@@ -47,7 +47,7 @@ One project moves through six stages. Each stage ends in something concrete the 
 | DevPath MCP server | Lets the user's own AI client read project data and submit tickets, PRD comments or review notes as proposals | Applies a change; lets a client act as the user |
 | Copy-paste fallback | Generates a prompt with project context; validates the pasted answer against a JSON schema and shows it as a proposal | Calls an AI service; accepts an answer that fails the schema |
 
-Rule guidance appears at the moment it matters. Example: moving a ticket to Done with an unreviewed PR shows why review comes first, and offers to request one.
+Rule guidance appears at the moment it matters. Example (Slice 5, once PR data exists): moving a ticket to Done with an unreviewed PR shows why review comes first, and offers to request one.
 
 ## Modules and features
 
@@ -86,16 +86,16 @@ DevPath is a modular monolith: one Spring Boot codebase, with module boundaries 
 
 &#91;embedded content: system architecture · 7 parts\]
 
-The browser talks only to the API. Anything slow or external (scenario delivery, GitHub events, release notes, email) is written to an outbox in the same database transaction and claimed by workers from Postgres (email now). Whether Redis Streams are still needed is open decision (e) in [ADR-0028](adr/0028-ai-without-api-keys.md); ADR-0010 planned them for AI jobs. Redis pub/sub fans WebSocket events out across API instances.
+The browser talks only to the API. Anything slow or external (scenario delivery, GitHub events, release notes, email) is written to an outbox in the same database transaction and claimed by workers from Postgres. Scheduled work, such as scenario delivery, runs from a simple scheduler. There are no Redis Streams ([ADR-0028](adr/0028-ai-without-api-keys.md)). Redis pub/sub fans WebSocket events out across API instances.
 
 | Layer | Choice |
 | --- | --- |
 | Frontend | React, TypeScript, Vite, React Router, React Query, Zustand, React Hook Form with Zod |
 | Frontend tests | Vitest, React Testing Library, Playwright |
 | Backend | Java 25, Spring Boot 4.1, Spring Security, Spring Data JPA, Spring WebSocket (STOMP), Spring Modulith |
-| MCP server | Library to be chosen: open decision (a). No AI provider library, no API key; pasted and MCP input is JSON-schema validated |
+| MCP server | Official MCP Java SDK, core module ([ADR-0028](adr/0028-ai-without-api-keys.md)). No AI provider library, no API key; pasted and MCP input is JSON-schema validated |
 | Data | Postgres 16 with Flyway; Redis 7 |
-| Jobs | Transactional outbox in Postgres (`FOR UPDATE SKIP LOCKED`, retries with backoff, dead-lettering) now ([ADR-0010](adr/0010-email-and-outbox.md)); Redis Streams only if a need remains after the AI jobs were removed (open decision (e)) |
+| Jobs | Transactional outbox in Postgres (`FOR UPDATE SKIP LOCKED`, retries with backoff, dead-lettering) ([ADR-0010](adr/0010-email-and-outbox.md)), plus a simple scheduler for scenario delivery; no Redis Streams ([ADR-0028](adr/0028-ai-without-api-keys.md)) |
 | API contract | OpenAPI via springdoc; TypeScript client generated from it |
 | Backend tests | JUnit 5, Testcontainers (Postgres, Redis), ArchUnit for boundaries |
 | Infra | Docker Compose locally; GitHub Actions CI; Render for the demo |
@@ -126,8 +126,8 @@ Postgres holds all state. Every mutable row carries `version` for optimistic loc
 | Release | environment | project, name, url |
 | Release | deployment | environment, release, commit sha, status, deployed\_at |
 | Release | release | project, semver, notes, released\_at |
-| Proposals | ai\_proposal | project, kind, target, payload (JSON), source (rule, scenario, mcp, pasted), status (pending, approved, rejected, applied), decided\_by. Open decision (g): also `source_ref` and `submitted_by` |
-| Proposals | mcp access credential | Entity and fields depend on open decision (b); not designed yet |
+| Proposals | ai\_proposal | project, kind, target, payload (JSON), source (rule, scenario, mcp, pasted), status (pending, approved, rejected, applied), decided\_by, source\_ref (rule id, scenario id, or the MCP client name; the token id if no client name is known; never a token secret or hash), submitted\_by |
+| Proposals | mcp\_access\_token | Personal access token for MCP clients. Table and fields are designed in the Slice 4 LLD and approved there ([ADR-0028](adr/0028-ai-without-api-keys.md)) |
 | System | activity\_event | actor (user or system), entity, action, diff (JSON), at |
 | System | outbox\_event | aggregate, type, payload, attempts, next\_attempt\_at, published\_at, dead |
 | System | idempotency\_record | key, user, request hash, response, expires\_at (Redis, with Postgres fallback) |
@@ -167,11 +167,11 @@ Users sign in with email and password. GitHub is connected separately per reposi
 **MCP safety.** DevPath holds no AI key and calls no AI provider; an AI client is someone else's software talking to DevPath, so treat it as untrusted input.
 
 - An MCP client can only create proposals. It can never approve or apply one, edit data directly, or change roles or access.
-- Access is scoped and revocable, per user and per project. A client sees only what its user can see, and only the project it was granted. How clients authenticate is open decision (b) in [ADR-0028](adr/0028-ai-without-api-keys.md).
-- Rate limits apply to proposal intake (MCP and pasted), per user and per project. Pending proposals per project are capped.
+- Access is scoped and revocable, per user and per project. A client sees only what its user can see, and only the project it was granted. Clients authenticate with personal access tokens, proposal-only; OAuth is out of v1 ([ADR-0028](adr/0028-ai-without-api-keys.md)). Token expiry, hashing, show-once and `last_used_at` are proposed for the Slice 4 LLD and wait for the architect's approval there.
+- Rate limits apply to proposal intake (MCP and pasted), per user and per project. A cap on pending proposals per project is proposed for the Slice 4 LLD.
 - Everything a client or a paste submits is validated against a JSON schema before it becomes a proposal. Text is length-limited and Markdown is sanitized the same way as other user text.
 - Prompt injection from PR text, documents or a client's own output cannot trigger writes, because every write needs a person's approval. The approval screen shows the proposal's source.
-- These rules are a starting point and wait for the architect's decisions in ADR-0028. `docs/security.md` gets an MCP and paste-intake section before the MCP part of Slice 4 starts.
+- `docs/security.md` gets an MCP and paste-intake section before the MCP part of Slice 4 starts.
 - The context DevPath puts in a copy-paste prompt contains only the current project's data and never secrets or other users' data.
 
 ## Delivery slices
@@ -182,8 +182,8 @@ Agents build; you write the tickets, review every PR and merge. Each slice ends 
 2. **Slice 1, Identity.** Sign-up, verification, login, reset, rotation, TabSafe, BackButton, QuietLogin, active-devices screen.
 3. **Slice 2, Workspace and planning.** Workspaces, roles, LiveRoles, projects, PRD editor, documents with revisions.
 4. **Slice 3, Work.** Issues, board, sprints, dependencies, real-time board, EditGuard, SafeSubmit, activity history.
-5. **Slice 4, Proposals, rules and MCP.** Four parts, on one proposal flow with approval (`source`: rule, scenario, mcp, pasted): the rules engine with written explanations; the scenario library with its background delivery job; the DevPath MCP server (scoped, revocable access; proposal-only; rate limits; schema validation); copy-paste intake with prompt generation and JSON-schema validation. The authentication choice (b) is needed before the MCP part starts.
-6. **Slice 5, GitHub.** GitHub App, webhooks, PR linking, status automation, rules that need PR data (Done with an unmerged or unreviewed PR), and, if open decision (f) is confirmed, approved review notes posted to GitHub.
+5. **Slice 4, Proposals, rules and MCP.** Four parts, on one proposal flow with approval (`source`: rule, scenario, mcp, pasted): the rules engine with written explanations; the scenario library with its background delivery job; the DevPath MCP server (scoped, revocable access; proposal-only; rate limits; schema validation); copy-paste intake with prompt generation and JSON-schema validation. v1 ships the five rules in the "Rules in v1" decision, plus "blocked for a long time by an open dependency" (the replacement for the cycle rule), and eight scenarios.
+6. **Slice 5, GitHub.** GitHub App, webhooks, PR linking, status automation, rules that need PR data (Done with an unmerged or unreviewed PR), and approved review notes posted to GitHub.
 7. **Slice 6, Releases.** Environments, deploy records, versions, generated notes and changelog.
 8. **Slice 7, Polish.** Offline queue, StaleTab, accessibility pass, empty states, onboarding, demo project, README and bug write-ups.
 
@@ -215,12 +215,12 @@ These have proposed defaults. Each becomes an ADR before its slice starts.
 | Hosting provider | Decided: Render, Neon, Upstash ([ADR-0001](adr/0001-local-dev-setup.md), [ADR-0009](adr/0009-demo-hosting.md)) | Slice 1 demo |
 | Email delivery and jobs | Decided: SMTP, Mailpit locally, Postgres outbox ([ADR-0010](adr/0010-email-and-outbox.md)); demo provider (Brevo or Resend) still to choose | Slice 1 |
 | Identity design | Decided: data model, tokens, hashing, endpoints, throttling, client IP ([ADR-0011](adr/0011-identity-data-model.md) to [ADR-0016](adr/0016-device-labels-and-client-ip.md)) | Slice 1 |
-| (a) MCP library | Open. Recommendation: official MCP Java SDK, core module ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
-| (b) How MCP clients authenticate | Open. Options: OAuth per the MCP spec, personal access tokens, or tokens first and OAuth later. No recommendation: security decision ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Before the MCP part of Slice 4 |
-| (c) Rules that ship in v1 | Open. Recommendation: five in Slice 4, the PR rule in Slice 5, the cycle rule dropped | Slice 4 |
-| (d) Scenarios that ship in v1 | Open. Recommendation: 8 | Slice 4 |
-| (e) Background jobs without AI jobs | Open. Recommendation: Postgres outbox plus a scheduler; drop Redis Streams from the plan | Slice 4 |
-| (f) AI reviewer replacement | Open. Assumed: approved review notes are posted to GitHub by DevPath | Slice 5 |
-| (g) Proposal record fields | Open. Recommendation: `source`, `source_ref`, `submitted_by`; `ai_run` removed | Slice 4 |
-| Intake rate limits | Per-user and per-project limits on MCP and pasted proposals; numbers to set with (b) | Slice 4 |
+| MCP library | Decided: official MCP Java SDK, core module; a spike checks Java 25 and Boot 4.1 first ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| How MCP clients authenticate | Decided: personal access tokens only; OAuth is out of v1 and needs its own ADR ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| Rules in v1 | Decided: five in Slice 4 (missing criteria, non-testable criteria, PRD sections, oversized ticket, sprint without a goal) plus "blocked for a long time by an open dependency" in place of a cycle rule, and the PR rule in Slice 5 ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| Scenarios in v1 | Decided: 8 ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| Background jobs without AI jobs | Decided: Postgres outbox plus a simple scheduler; no Redis Streams ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| AI reviewer replacement | Decided: approved review notes are posted to GitHub by DevPath ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 5 |
+| Proposal record fields | Decided: `source`, `source_ref`, `submitted_by`; `ai_run` removed ([ADR-0028](adr/0028-ai-without-api-keys.md)) | Slice 4 |
+| Intake rate limits | Per-user and per-project limits on MCP and pasted proposals (a per-token limit is proposed); numbers to set in the Slice 4 LLD | Slice 4 |
 | Demo access | Seeded demo workspace with read-only guest login | Slice 7 |
