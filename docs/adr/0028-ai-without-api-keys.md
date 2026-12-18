@@ -1,6 +1,7 @@
 # ADR-0028: AI without API keys
 
-- **Status:** Accepted for the decision. The open decisions below are still waiting on the architect.
+- **Status:** Accepted
+- **Open items:** decisions (a) to (g) below are waiting on the architect; the decision above does not depend on them.
 - **Date:** 2026-12-18
 
 ## Context
@@ -13,7 +14,7 @@ DevPath never holds or calls an AI API key: not a user's, not the maintainer's. 
 
 "AI proposes, a person approves" stays. Every change still arrives as a proposal (`ai_proposal`) that waits for a person. What changes is where proposals come from. There are four sources:
 
-1. **Rules engine** (built in, always on). Deterministic checks, each with a short written explanation of why it matters. It replaces the AI mentor and the AI PRD review. Example rules: ticket without acceptance criteria; criteria that are not testable statements; PRD missing non-goals, error cases or success metrics; ticket moved to Done with an unmerged or unreviewed PR; oversized ticket; dependency cycle; sprint without a goal.
+1. **Rules engine** (built in, always on). Deterministic checks, each with a short written explanation of why it matters. It replaces the AI mentor and the AI PRD review. Candidate rules (the v1 set is open decision (c)): ticket without acceptance criteria; criteria that are not testable statements; PRD missing non-goals, error cases or success metrics; ticket moved to Done with an unmerged or unreviewed PR; oversized ticket; dependency cycle; sprint without a goal.
 2. **Scenario library** (built in). Hand-written, realistic requirement changes delivered mid-sprint by a background job. It replaces the AI PM's practice mode.
 3. **DevPath MCP server** (the headline AI feature). DevPath exposes its projects through MCP. Users connect their own AI client (Claude, ChatGPT, Claude Code and others) under their own subscription. The client reads project data and submits tickets, PRD comments or review notes as proposals. It can never apply a change.
 4. **Copy-paste fallback.** DevPath generates a prompt with the project context. The user pastes it into any AI chat and pastes the answer back. DevPath validates it against a JSON schema and shows it as a proposal.
@@ -32,6 +33,7 @@ DevPath never holds or calls an AI API key: not a user's, not the maintainer's. 
 - Spring AI, `AiProvider`, the per-workspace token budget and the `ai_run` table leave the spec. Redis Streams were planned for AI jobs (ADR-0010); open decision (e) covers what replaces them.
 - Every source writes the same `ai_proposal`, with a `source` of `rule`, `scenario`, `mcp` or `pasted`. The approval step is the one safety control, and it is the same for all four.
 - The MCP server is a new attack surface that faces other people's software. Its safety rules are in the spec ("MCP safety") and its authentication is open decision (b).
+- `docs/security.md` still lists AI features as out of scope. The threat model gets an MCP and paste-intake section before the MCP part of Slice 4 starts; the safety rules in the spec are its starting point.
 - Prompt injection stays harmless to data: text from a PR, a document or an AI client can only create a proposal. A person still reads it before anything changes.
 - The AI reviewer posting PR comments is gone. Review notes now come in as proposals (open decision (f)).
 - Superseded in part: ADR-0002 (the Spring AI version line) and ADR-0010 (Redis Streams for AI jobs).
@@ -44,15 +46,15 @@ Options and recommendations. Nothing below is decided.
 
 | Option | For | Against |
 | --- | --- | --- |
-| Official MCP Java SDK, core module | The reference implementation; its core module includes Streamable HTTP transports that need no web framework | Not Spring-aware; DevPath wires it into Spring MVC and the security chain itself |
-| Spring AI MCP server starter | Spring-native configuration; Streamable HTTP is opt-in by property | Brings the Spring AI project back into the stack just removed; since Spring AI 2.0 the Spring transports ship there, not in the SDK |
+| Official MCP Java SDK, core module | The reference implementation; its documentation says the core module includes Streamable HTTP transports that need no web framework (source 1; to verify) | Not Spring-aware; DevPath wires it into Spring MVC and the security chain itself |
+| Spring AI MCP server starter | Spring-native configuration; Streamable HTTP is opt-in by property (source 2) | Brings the Spring AI project back into the stack just removed. Spring AI's documentation says that since 2.0 the Spring transports ship in Spring AI, not in the SDK (source 2; to verify) |
 | Hand-written JSON-RPC over HTTP | No new dependency | DevPath tracks protocol changes itself; easy to get wrong |
 
 **Recommendation:** the official MCP Java SDK, core module. Before the choice is final, check on Maven Central that its current release works with Java 25, Spring Boot 4.1 and Jakarta Servlet 6.1; this has not been verified.
 
 ### (b) How MCP clients authenticate to DevPath
 
-This is a security decision. No recommendation is made. Verify the MCP authorization spec version before deciding; the most recent dated version found was 2026-07-28, and it differs from the 2025-11-25 version on client registration.
+This is a security decision. No recommendation is made. Verify the MCP authorization spec version before deciding; the most recent dated version found was 2026-07-28 (source 3), and it differs from the 2025-11-25 version on client registration. This was read from search snippets, not the full pages.
 
 | Option | For | Against |
 | --- | --- | --- |
@@ -60,9 +62,9 @@ This is a security decision. No recommendation is made. Verify the MCP authoriza
 | Per-user personal access tokens | Simple; works with clients that send a fixed header (Claude Code and similar); one revoke button per token | Long-lived bearer secrets that users paste into client config; may not work with hosted chat clients that only speak OAuth; leaks last until revoked |
 | Both: tokens first, OAuth later | Ships sooner; OAuth can follow if hosted clients matter | Two systems to secure and test eventually; the token design should not block OAuth |
 
-What decides it: whether the demo must work with hosted chat clients (not only coding agents); how much authorization-server code the maintainer will own; and whether a token may be scoped to one project and to "propose only".
+What decides it: whether the demo must work with hosted chat clients (not only coding agents); and how much authorization-server code the maintainer will own.
 
-Whichever is chosen, the spec already requires: scoped, revocable, per-user access; proposal-only rights; rate limits on intake; schema validation. Tokens, if used, would be stored hashed and shown once. The data model gains an access-credential entity once this is decided.
+The spec's "MCP safety" section currently assumes scoped, revocable, per-user and per-project access, proposal-only rights, rate limits on intake and schema validation. These are constraints for the architect to confirm or change together with this decision, not settled. Tokens, if used, would be stored hashed and shown once. The data model gains an access-credential entity once this is decided.
 
 ### (c) Rules that ship in v1
 
@@ -115,3 +117,11 @@ The decision names review notes as something an MCP client can submit but does n
 | `source` plus `source_ref` (rule id, scenario id, or MCP client name) and `submitted_by` | Auditing, rate limiting per user, and "why was this suggested" | Two more columns |
 
 **Recommendation:** `source` plus `source_ref` and `submitted_by`.
+
+## Sources
+
+Read from search results on 2026-12-18; not yet checked against the full pages.
+
+1. MCP Java SDK documentation: <https://java.sdk.modelcontextprotocol.io/latest-snapshot/>
+2. Spring AI reference, MCP overview and Streamable HTTP server: <https://docs.spring.io/spring-ai/reference/2.1/api/mcp/mcp-overview.html>
+3. MCP authorization specification, 2026-07-28: <https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization>

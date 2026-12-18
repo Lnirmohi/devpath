@@ -34,7 +34,7 @@ One project moves through six stages. Each stage ends in something concrete the 
 1. **Start a project.** Name, idea, target users, stack. Connect a GitHub repository (new or existing).
 2. **Plan.** Write a PRD from a guided template. The rules engine flags gaps (missing non-goals, error cases or success metrics) and missing acceptance criteria, and explains why each matters.
 3. **Break down.** The user's connected AI client, or a pasted AI answer, proposes epics, stories and tasks from the PRD. The user reviews, edits and approves before anything is created.
-4. **Build.** Work moves across the board. Branches and PRs link to tickets automatically. Review notes written against the ticket's acceptance criteria arrive as proposals; once a person approves one, DevPath posts it on the PR (see ADR-0028, open decision (f)).
+4. **Build.** Work moves across the board. Branches and PRs link to tickets automatically. Review notes written against the ticket's acceptance criteria arrive as proposals. Whether DevPath posts an approved note on the PR is open decision (f) in ADR-0028 (assumed yes).
 5. **Release.** Merged work is grouped into a release. Release notes and a changelog are generated, and deploys to dev, staging and production are recorded.
 6. **Reflect.** A retrospective compares what was planned with what shipped and feeds the next cycle.
 
@@ -171,6 +171,7 @@ Users sign in with email and password. GitHub is connected separately per reposi
 - Rate limits apply to proposal intake (MCP and pasted), per user and per project. Pending proposals per project are capped.
 - Everything a client or a paste submits is validated against a JSON schema before it becomes a proposal. Text is length-limited and Markdown is sanitized the same way as other user text.
 - Prompt injection from PR text, documents or a client's own output cannot trigger writes, because every write needs a person's approval. The approval screen shows the proposal's source.
+- These rules are a starting point and wait for the architect's decisions in ADR-0028. `docs/security.md` gets an MCP and paste-intake section before the MCP part of Slice 4 starts.
 - The context DevPath puts in a copy-paste prompt contains only the current project's data and never secrets or other users' data.
 
 ## Delivery slices
@@ -182,7 +183,7 @@ Agents build; you write the tickets, review every PR and merge. Each slice ends 
 3. **Slice 2, Workspace and planning.** Workspaces, roles, LiveRoles, projects, PRD editor, documents with revisions.
 4. **Slice 3, Work.** Issues, board, sprints, dependencies, real-time board, EditGuard, SafeSubmit, activity history.
 5. **Slice 4, Proposals, rules and MCP.** Four parts, on one proposal flow with approval (`source`: rule, scenario, mcp, pasted): the rules engine with written explanations; the scenario library with its background delivery job; the DevPath MCP server (scoped, revocable access; proposal-only; rate limits; schema validation); copy-paste intake with prompt generation and JSON-schema validation. The authentication choice (b) is needed before the MCP part starts.
-6. **Slice 5, GitHub.** GitHub App, webhooks, PR linking, status automation, rules that need PR data (Done with an unmerged or unreviewed PR), and approved review notes posted to GitHub.
+6. **Slice 5, GitHub.** GitHub App, webhooks, PR linking, status automation, rules that need PR data (Done with an unmerged or unreviewed PR), and, if open decision (f) is confirmed, approved review notes posted to GitHub.
 7. **Slice 6, Releases.** Environments, deploy records, versions, generated notes and changelog.
 8. **Slice 7, Polish.** Offline queue, StaleTab, accessibility pass, empty states, onboarding, demo project, README and bug write-ups.
 
