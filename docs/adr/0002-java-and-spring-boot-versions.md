@@ -28,7 +28,7 @@ Java 21 was the alternative to Java 25. Java 25 is also LTS and is already insta
 
 - Plan an upgrade to a later minor line before 2027-07-31.
 - Compatibility of springdoc-openapi (3.x) with this line is to be confirmed during Slice 0 scaffolding.
-- The Spring AI version is chosen before Slice 4; its compatibility with this line has not been verified.
+- Superseded by ADR-0028: Spring AI leaves the stack, so no Spring AI version is chosen. The MCP library choice (open decision (a)) must check compatibility with this line.
 - CI uses Java 25.
 
 ## Sources
