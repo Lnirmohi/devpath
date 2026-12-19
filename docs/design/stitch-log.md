@@ -9,7 +9,7 @@ Final values are in [ADR-0030](../adr/0030-visual-direction-monochrome.md). Wher
 | Step | Status |
 | --- | --- |
 | 1. Project and brief restated | Done |
-| 2. Directions (project board) | Done. Three generated; the architect added eleven more and chose frame 00 |
+| 2. Directions (project board) | Done. Three generated; the architect added more explorations and chose frame 00 |
 | 3. Style guide | Done. v3 `ae2a022d6aa146548144135cbe5ecf73` approved 2026-12-19 (decision 20); v1 and v2 superseded |
 | 4. Components page | Done. `b4974772fe0641ff8492a58d262c9a09` approved 2026-12-19 (decision 21) |
 | 5. Key screens | Login generated in Stitch as a reference (`4a8bcc251c63404c986e33420b3d6058`, not yet reviewed). The rest move to OpenPencil (decision 22) |

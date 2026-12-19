@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR-0025](0025-design-tooling-openpencil.md) calls for a recorded design direction before tokens are built. Directions were explored in Google Stitch (three from the playbook, plus eleven more the architect added). ADR-0025 said Stitch needed a separate approval; the architect directed its use for this exploration, from 2026-12-12, through its MCP server. The architect chose the monochrome board with hairline borders. The decisions below were taken while reviewing it and the style guide and components pages built from it. Values that were not decided one by one come from the style guide (Stitch screen `ae2a022d6aa146548144135cbe5ecf73`) and the components page (`b4974772fe0641ff8492a58d262c9a09`), both approved by the architect on 2026-12-19. The working log is `docs/design/stitch-log.md`.
+[ADR-0025](0025-design-tooling-openpencil.md) calls for a recorded design direction before tokens are built. Directions were explored in Google Stitch (three from the playbook, plus the architect's own explorations). ADR-0025 said Stitch needed a separate approval; the architect directed its use for this exploration, from 2026-12-12, through its MCP server. The architect chose the monochrome board with hairline borders. The decisions below were taken while reviewing it and the style guide and components pages built from it. Values that were not decided one by one come from the style guide (Stitch screen `ae2a022d6aa146548144135cbe5ecf73`) and the components page (`b4974772fe0641ff8492a58d262c9a09`), both approved by the architect on 2026-12-19. The working log is `docs/design/stitch-log.md`.
 
 ## Decision
 
@@ -24,7 +24,7 @@ Monochrome with hairline borders keeps the work, not the interface, the hero. Ne
 | Borders | Hairline 1 px `#E4E4E7` / `#27272A` on cards, tables, dividers. Control border `#71717A` in both modes on inputs, selects, checkboxes, outline buttons (WCAG 1.4.11): 4.8:1 on white, 4.6:1 on `#FAFAFA`, 3.9:1 on `#111111`, 3.7:1 on the dark card `#18181B`, 3.1:1 on the dark wash `#27272A` (do not use a lighter surface under a dark control) |
 | Typography | Plus Jakarta Sans for all UI text; JetBrains Mono only for ticket keys, branch names and commit hashes. Sizes 12, 13, 14 (body), 16, 18, 22, 28, 36 px; weights 400 to 700. Sentence case, 12 px minimum, no uppercase letter-spaced labels |
 | Spacing | 4 px base: 4, 8, 12, 16, 24, 32, 48, 64 |
-| Radius | Pill for main (primary, secondary) buttons; 6 px inputs, selects, checkboxes, small tags; 8 px cards and dialogs; circles for avatars |
+| Radius | Pill for main (primary, secondary) buttons; 6 px inputs, selects, checkboxes, small tags; 8 px cards and dialogs; circles for avatars. A secondary button is a filled wash pill with no border; an outline button is a pill with the control border |
 | Elevation | Borders first; shadows only on popovers, dropdowns and dialogs |
 | Texture | Faint dot-matrix on the page background only, plus login and empty-state screens; never on cards, tables or behind text |
 | Focus | 2 px ring in the accent, 2 px offset (18:1 against the page in both modes), clearly visible in dark mode. Links are underlined |
@@ -44,7 +44,7 @@ Monochrome with hairline borders keeps the work, not the interface, the hero. Ne
 | Terminal precision (near-black, amber, mono-led) | Distinct, data-first | Tiring over long sessions; mono everywhere hurts readability |
 | Monochrome with hairline borders (chosen) | Work is the hero; one accent; calm; AI-proposed state stands out without a new colour | No colour to signal status, so every status needs a clear label; needs a stronger control border for AA |
 
-The other eleven explorations the architect added are listed in the log.
+The architect's own explorations are listed in the log.
 
 ## Consequences
 
@@ -52,5 +52,5 @@ The other eleven explorations the architect added are listed in the log.
 - Status and priority must always carry a text label, never colour alone. Error and destructive actions are the only red.
 - Hairlines are decoration, not boundaries for controls: every input, select, checkbox and outline button uses the control border.
 - The Stitch frames and `docs/design/stitch-log.md` are references; the design file under `design/` is the source of truth once it exists.
-- Not decided here: the remaining dark-mode values (texture dots, button hover and disabled states). They are fixed, and checked screen by screen, in the token PR.
+- Not decided here: the remaining dark-mode values (dark status fills with their contrast, texture dots, button hover and disabled states). They are fixed, and checked screen by screen, in the token PR.
 - Plus Jakarta Sans and JetBrains Mono are new font dependencies. The theme PR must record how they are loaded, and needs an ADR if that adds an npm package that is not in the spec's stack table.

@@ -2,6 +2,8 @@
 
 Dec 12, 2026 · @Mocha
 
+> Starting points only. The chosen direction and the final values are in [ADR-0030](../adr/0030-visual-direction-monochrome.md); where this playbook differs (Calm workbench, Inter, indigo, the type scale), the ADR wins.
+
 A working guide for designing DevPath's visual language in Google Stitch, then moving it into OpenPencil and the shadcn/ui theme.
 
 ## Project brief
