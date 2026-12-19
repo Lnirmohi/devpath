@@ -1,15 +1,15 @@
 # Refresh and Logout: Low-Level Design
 
-- **Covers:** Slice 1 step 2b, as planned. Nothing is built yet, so there are no code citations. Decisions: [ADR-0029](../adr/0029-refresh-rotation-grace-and-logout.md) (**Proposed**). Plain-language picture: [refresh-and-logout-hld.md](refresh-and-logout-hld.md).
+- **Covers:** Slice 1 step 2b, as built in the PR that merged it. Citations (`B/` is `backend/src/main/java/dev/devpath/identity/`) are in "As built" below. Decisions: [ADR-0029](../adr/0029-refresh-rotation-grace-and-logout.md) (**Proposed**). Plain-language picture: [refresh-and-logout-hld.md](refresh-and-logout-hld.md).
 - **Status:** everything below is **proposed** except the grace behaviour, which the architect chose. The endpoint shapes, the `INVALID_REFRESH` code, the always-204 logout, the `last_seen_at` rule and the config key become settled when ADR-0029 is accepted.
 - **Existing code this builds on:** `identity.session.SessionService`, `RefreshToken`, `RefreshTokenRepository`, `AuthSession`, `identity.web.AuthController` and `RefreshCookie`, `identity.account.AuthEvents` (`record(userId, type)`), `platform.security.SecurityConfiguration` (the cookie paths and the guard already list `/api/auth/refresh` and `/api/auth/logout`).
-- **Rule:** when the code lands, this document is updated with `path:line` citations in the same PR.
+- **Rule:** line numbers shift when these files change; regenerate the citations then.
 
 ## 1. Changes by package
 
 | Package | Change |
 | --- | --- |
-| `identity.session` | `SessionService` gains `refresh(rawToken)` and `logout(rawToken)`. `RefreshTokenRepository` gains `findByTokenHash`, `claim` and `revokeFamily` (bulk statements, see 5). `AuthSessionRepository` gains `lockById` (`select ... for update`), `revoke` and `touch` (bulk). `RefreshToken` gains `child(...)`. New sealed result `RefreshOutcome`. |
+| `identity.session` | `SessionService` gains `refresh(rawToken)` and `logout(rawToken)`. New `RefreshStore` (JDBC) holds the SQL: token lookup and re-read, session lock, claim, child insert, touch, revoke session and family. New sealed `RefreshOutcome`. The JPA repositories and `RefreshToken` are unchanged. |
 | `identity.web` | `AuthController` gains `POST /refresh` and `POST /logout`. `RefreshCookie` gains `clear()`. New record `RefreshResponse`. |
 | `identity.account` | `AuthEvents` records `REFRESH_REUSE` and `LOGOUT` (no IP, ADR-0016). |
 | `platform.security` | None. Both paths are already cookie paths guarded by the CSRF header and Origin check. |
@@ -65,7 +65,7 @@ Because the session row is locked from step 2, a concurrent logout cannot commit
 
 `revokeFamily`, `revoke`, `touch` and `claim` are single `update ... where` statements (JPQL or SQL), not entity loads, so they cannot raise an optimistic-lock error that would surface as a `500`. Each bumps `version = version + 1` and sets `updated_at`, to keep the entities' `@Version` and audit column honest. The statements are idempotent: they filter on `revoked_at is null` or `used_at is null`.
 
-**Reads must reach the database.** A bulk update bypasses Hibernate's persistence context, and a plain entity read after one can return the cached, stale row. So every read that follows a lock or a bulk update (the session lock result, the token re-read in step 3, the lost-claim read in step 4, the logout "already revoked" check) is a projection query, or the bulk updates use `@Modifying(flushAutomatically = true, clearAutomatically = true)`. The design uses both: projections for these reads, and `clearAutomatically` as a safety net on `revoke*` and `touch`. It is not set on `claim`, because the child token is inserted right after the claim; the child holds ids only (`session_id`, `parent_id`), never entity references, so a cleared context cannot detach anything it needs. Invariant relied on: every token revocation also revokes its session, so the session check in step 2 covers a token revoked before the lock.
+**Reads must reach the database.** A bulk update bypasses Hibernate's persistence context, and a plain entity read after one can return the cached, stale row. The build avoids the problem by construction: `RefreshStore` uses `JdbcTemplate` for every statement in refresh and logout (lookup, session lock, re-reads, claim, child insert, touch, revokes), inside the caller's JPA transaction and on its connection. No entity is loaded in these paths, so there is no persistence context to go stale, and the child token is inserted with ids only. This replaces the earlier plan of projection queries plus `clearAutomatically`. Invariant relied on: every token revocation also revokes its session, so the session check in step 2 covers a token revoked before the lock.
 
 ## 6. Concurrency and edge cases
 
@@ -94,11 +94,26 @@ All failures of refresh are the same `401`. Timing is the only difference an obs
 - `last_seen_at` moves on rotation and not on a grace answer.
 - Grace boundary: with `refresh-grace` set to zero, a second use is reuse (the comparison is strict).
 - A revoked or expired token inside the grace window gets `401`, not a grace answer.
-- Loser path with a warm persistence context: in the parallel-refresh test the session and token are loaded in the same transaction before the claim loses, and the loser still reaches `GraceOnly` (not a stale `used_at` of null, not a `500`).
-- A refresh that starts after a committed logout fails at the lock step even when the session entity was loaded earlier in the same transaction. The test runs the refresh inside a `TransactionTemplate`, loads the session entity first, then commits the logout from a second thread (a second `TransactionTemplate`) before the refresh continues, so the stale entity really is in the context when the lock is taken.
+- Loser path: covered by the parallel-refresh test. With JDBC-only reads there is no persistence context to be warm, so the planned warm-context variant is not needed.
+- A refresh that starts after a committed logout fails at the lock step (`everyKindOfFailureLooksTheSame`, `logoutEndsTheSessionAndIsHarmlessToRepeat`, and the logout race test).
 
 ## 9. Open questions
 
 1. Expired-but-unused tokens are not purged; a cleanup job is not part of this step.
 2. The sessions list and revoke endpoints stay for the next step (ADR-0014).
 3. `REFRESH_REUSE` is recorded without IP (sessions store none, ADR-0016).
+
+## 10. As built
+
+| What | Where |
+| --- | --- |
+| Refresh flow | `B/session/SessionService.java:72` (lock `:82`, claim `:94`, reuse event `:110`) |
+| Logout flow | `B/session/SessionService.java:119` (lock `:127`, event `:134`) |
+| SQL | `B/session/RefreshStore.java` (`lockSession` `:61`, `claim` `:72`, `revokeFamily` `:115`) |
+| Outcome type | `B/session/RefreshOutcome.java` |
+| Endpoints | `B/web/AuthController.java:142` (`/refresh`), `:175` (`/logout`), `:161` (the shared 401) |
+| Cookie clear | `B/web/RefreshCookie.java:25` |
+| Public paths | `platform/security/SecurityConfiguration.java` (permit list) |
+| Tests | `RefreshIT` (10), `RefreshGraceZeroIT` (1). The failure-looks-the-same test covers unknown, malformed, missing, expired, revoked-token, revoked-session and reused tokens, and compares whole response bodies. |
+
+Deviations from the plan above: JDBC instead of repository methods and `RefreshToken.child` (see the reads note in section 5); the grace length defaults in code (`${devpath.auth.refresh-grace:PT10S}`), not in `application.yml`, to keep the gated config file unchanged.

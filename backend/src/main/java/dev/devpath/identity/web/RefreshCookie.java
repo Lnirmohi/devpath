@@ -20,4 +20,15 @@ final class RefreshCookie {
                 .maxAge(SessionService.REFRESH_LIFETIME)
                 .build();
     }
+
+    /** Same name, path and attributes as {@link #issue}, expired, so the browser removes the cookie. */
+    static ResponseCookie clear() {
+        return ResponseCookie.from(NAME, "")
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("Strict")
+                .path(PATH)
+                .maxAge(0)
+                .build();
+    }
 }

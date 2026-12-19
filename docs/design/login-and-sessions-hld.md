@@ -201,7 +201,7 @@ Terms already defined in the [sign-up glossary](foundations-and-signup-hld.md#9-
 - **The 30-day card has no hard cap.** An active but stolen session stays alive until the user ends it from the devices screen (ADR-0018).
 - **Unverified users get no hint.** They see the generic error and must find the original email. Signing up again resends the link; no dedicated resend (ADR-0024).
 - **Sessions store no IP.** The column exists but is empty (ADR-0016).
-- **Next:** refresh with rotation and a 10-second grace window, logout, and the sessions list and revoke; then password reset and throttling; then the devices screen; then the frontend work (ADR-0014).
+- **Next:** the sessions list and revoke (refresh with a 10-second grace window and logout are done, see [refresh-and-logout-hld.md](refresh-and-logout-hld.md)); then password reset and throttling; then the devices screen; then the frontend work (ADR-0014).
 
 ## Open questions
 

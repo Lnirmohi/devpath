@@ -45,6 +45,27 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/auth/logout" : {
+      "post" : {
+        "description" : "Always 204 and clears the cookie, even when the cookie is missing or already revoked.",
+        "operationId" : "logout",
+        "parameters" : [ {
+          "in" : "cookie",
+          "name" : "__Secure-refresh",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Signed out"
+          }
+        },
+        "summary" : "Sign out: ends the session of the refresh cookie. Needs the X-DevPath-CSRF header and an allowed Origin.",
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/auth/me" : {
       "get" : {
         "operationId" : "me",
@@ -64,6 +85,44 @@
           "bearer" : [ ]
         } ],
         "summary" : "The signed-in user.",
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/auth/refresh" : {
+      "post" : {
+        "description" : "Normally rotates the refresh cookie. A second request with the same cookie within 10 seconds (two tabs refreshing at once) gets an access token and no new cookie. Every failure gives the same 401 and clears the cookie.",
+        "operationId" : "refresh",
+        "parameters" : [ {
+          "in" : "cookie",
+          "name" : "__Secure-refresh",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "A new access token; a new refresh cookie unless inside the grace window"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Sign in again. The refresh cookie is cleared"
+          }
+        },
+        "summary" : "Get a new access token with the refresh cookie. Needs the X-DevPath-CSRF header and an allowed Origin.",
         "tags" : [ "auth-controller" ]
       }
     },
