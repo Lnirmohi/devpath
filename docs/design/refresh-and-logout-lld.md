@@ -47,12 +47,12 @@ The controller maps `Rotated` to `200` plus `Set-Cookie`, `GraceOnly` to `200` w
 
 `SessionService.refresh(rawToken)` runs in one transaction. `now` is read once from the application clock and used for every write and comparison in the call:
 
-1. `hash = TokenCodec.hash(rawToken)`; load the token by `token_hash`. Not found: `Invalid`.
-2. **Lock the session row** (`select ... for update` on `auth_sessions`). Session `revoked_at` set: `Invalid`. Logout takes the same lock, so a logout and a refresh of one session run one after the other, never interleaved.
-3. Token `revoked_at` set, or `expires_at <= now`: `Invalid`. This check comes before any grace check, so a revoked or expired token never gets a grace answer.
+1. `hash = TokenCodec.hash(rawToken)`; look up the token's id and session id by `token_hash` (a projection, not an entity). Not found: `Invalid`.
+2. **Lock the session row** (`select revoked_at ... for update` on `auth_sessions`, returning `revoked_at` as a projection). Session `revoked_at` set: `Invalid`. Logout takes the same lock, so a logout and a refresh of one session run one after the other, never interleaved.
+3. **Read the token again after the lock** (projection: `revoked_at`, `expires_at`, `used_at`, `family_id`). Token `revoked_at` set, or `expires_at <= now`: `Invalid`. This check comes before any grace check, so a revoked or expired token never gets a grace answer.
 4. Claim: `update refresh_tokens set used_at = :now, version = version + 1, updated_at = :now where id = :id and used_at is null`.
    - One row updated (**won**): insert the child (`family_id` and `session_id` copied, `parent_id` = this token, new hash, expiry `now + 30 days`); `touch` the session (`last_seen_at = now`); issue the access token; return `Rotated`.
-   - Zero rows (**lost**): reload `used_at`. If `now - used_at < grace` (strictly less): return `GraceOnly`. Otherwise this is reuse (next step).
+   - Zero rows (**lost**): read `used_at` again with a projection query (see 5). If `now - used_at < grace` (strictly less): return `GraceOnly`. Otherwise this is reuse (next step).
 5. **Reuse:** bulk-revoke the session and every token of the family, record `REFRESH_REUSE`, and return `Reused`. The transaction commits normally, so the revoke persists.
 
 Because the session row is locked from step 2, a concurrent logout cannot commit between a claim and the child insert, and concurrent refreshes of one session are serialised. The conditional update in step 4 still decides the winner if a lock is ever dropped.
@@ -64,6 +64,8 @@ Because the session row is locked from step 2, a concurrent logout cannot commit
 ## 5. Bulk updates
 
 `revokeFamily`, `revoke`, `touch` and `claim` are single `update ... where` statements (JPQL or SQL), not entity loads, so they cannot raise an optimistic-lock error that would surface as a `500`. Each bumps `version = version + 1` and sets `updated_at`, to keep the entities' `@Version` and audit column honest. The statements are idempotent: they filter on `revoked_at is null` or `used_at is null`.
+
+**Reads must reach the database.** A bulk update bypasses Hibernate's persistence context, and a plain entity read after one can return the cached, stale row. So every read that follows a lock or a bulk update (the session lock result, the token re-read in step 3, the lost-claim read in step 4, the logout "already revoked" check) is a projection query, or the bulk updates use `@Modifying(flushAutomatically = true, clearAutomatically = true)`. The design uses both: projections for these reads, and `clearAutomatically` as a safety net. Invariant relied on: every token revocation also revokes its session, so the session check in step 2 covers a token revoked before the lock.
 
 ## 6. Concurrency and edge cases
 
@@ -92,6 +94,8 @@ All failures of refresh are the same `401`. Timing is the only difference an obs
 - `last_seen_at` moves on rotation and not on a grace answer.
 - Grace boundary: with `refresh-grace` set to zero, a second use is reuse (the comparison is strict).
 - A revoked or expired token inside the grace window gets `401`, not a grace answer.
+- Loser path with a warm persistence context: in the parallel-refresh test the session and token are loaded in the same transaction before the claim loses, and the loser still reaches `GraceOnly` (not a stale `used_at` of null, not a `500`).
+- A refresh that starts after a committed logout fails at the lock step even when the session entity was loaded earlier in the same transaction.
 
 ## 9. Open questions
 

@@ -48,6 +48,7 @@ Grace behaviour, when a just-rotated token is presented again within 10 seconds:
 - Reuse detection logs out the real user too. That is intended: it is the signal that a token leaked.
 - The TabSafe server half gets a failure-mode test (two parallel refreshes) and a write-up in `docs/bugs/`. The browser half (Web Locks, BroadcastChannel) comes with the frontend PR.
 - The API contract gains two endpoints and `INVALID_REFRESH`. The OpenAPI file and generated types change with the backend PR.
+
 ## Needs the architect
 
 **Lost response.** If the response that carries the new cookie never reaches the browser (a dropped connection, or the tab closing right after the server rotated), the browser keeps the old, used token. The next refresh is more than 10 seconds later, so it counts as reuse and ends the session. The user must sign in again.
