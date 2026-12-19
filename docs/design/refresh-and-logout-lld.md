@@ -1,21 +1,22 @@
 # Refresh and Logout: Low-Level Design
 
-- **Covers:** Slice 1 step 2b, as planned. Nothing is built yet, so there are no code citations. Decisions: [ADR-0029](../adr/0029-refresh-rotation-grace-and-logout.md) (proposed). Plain-language picture: [refresh-and-logout-hld.md](refresh-and-logout-hld.md).
-- **Existing code this builds on:** `identity.session.SessionService`, `RefreshToken`, `RefreshTokenRepository`, `AuthSession`, `identity.web.AuthController` and `RefreshCookie`, `platform.security.SecurityConfiguration` (the cookie paths and the guard already list `/api/auth/refresh` and `/api/auth/logout`).
+- **Covers:** Slice 1 step 2b, as planned. Nothing is built yet, so there are no code citations. Decisions: [ADR-0029](../adr/0029-refresh-rotation-grace-and-logout.md) (**Proposed**). Plain-language picture: [refresh-and-logout-hld.md](refresh-and-logout-hld.md).
+- **Status:** everything below is **proposed** except the grace behaviour, which the architect chose. The endpoint shapes, the `INVALID_REFRESH` code, the always-204 logout, the `last_seen_at` rule and the config key become settled when ADR-0029 is accepted.
+- **Existing code this builds on:** `identity.session.SessionService`, `RefreshToken`, `RefreshTokenRepository`, `AuthSession`, `identity.web.AuthController` and `RefreshCookie`, `identity.account.AuthEvents` (`record(userId, type)`), `platform.security.SecurityConfiguration` (the cookie paths and the guard already list `/api/auth/refresh` and `/api/auth/logout`).
 - **Rule:** when the code lands, this document is updated with `path:line` citations in the same PR.
 
 ## 1. Changes by package
 
 | Package | Change |
 | --- | --- |
-| `identity.session` | `SessionService` gains `refresh(rawToken)` and `logout(rawToken)`. `RefreshTokenRepository` gains `claim`, `findByTokenHash` and `revokeFamily`. `AuthSessionRepository` gains `revoke` and `touch`. `RefreshToken` gains `child(...)`. |
-| `identity.web` | `AuthController` gains `POST /refresh` and `POST /logout`. `RefreshCookie` gains `clear()`. New records `RefreshResponse`. |
-| `identity.account` | `AuthEvents` records `REFRESH_REUSE` and `LOGOUT`. |
+| `identity.session` | `SessionService` gains `refresh(rawToken)` and `logout(rawToken)`. `RefreshTokenRepository` gains `findByTokenHash`, `claim` and `revokeFamily` (bulk statements, see 5). `AuthSessionRepository` gains `lockById` (`select ... for update`), `revoke` and `touch` (bulk). `RefreshToken` gains `child(...)`. New sealed result `RefreshOutcome`. |
+| `identity.web` | `AuthController` gains `POST /refresh` and `POST /logout`. `RefreshCookie` gains `clear()`. New record `RefreshResponse`. |
+| `identity.account` | `AuthEvents` records `REFRESH_REUSE` and `LOGOUT` (no IP, ADR-0016). |
 | `platform.security` | None. Both paths are already cookie paths guarded by the CSRF header and Origin check. |
 | config | `devpath.auth.refresh-grace` (default `PT10S`). |
 | database | None. V3 has `used_at`, `revoked_at`, `parent_id`, `family_id`. |
 
-## 2. API contract
+## 2. API contract (proposed)
 
 ### `POST /api/auth/refresh`
 
@@ -29,50 +30,70 @@
 - Same requirements.
 - `204` always (after the guard). Sets an expired cookie.
 
+### Clearing the cookie
+
+`RefreshCookie.clear()` uses the same name, `Path=/api/auth`, `Secure`, `HttpOnly` and `SameSite=Strict` as `issue()`, with `Max-Age=0`. A different path or attribute set would leave the browser's cookie in place.
+
 ## 3. Refresh at class level
 
-`SessionService.refresh(rawToken, now)` runs in one transaction:
+The service never throws for the four outcomes below, so a revoke cannot be rolled back by a failing request. It returns a sealed `RefreshOutcome`:
 
-1. `hash = TokenCodec.hash(rawToken)`; load the row by `token_hash`. Not found: fail.
-2. Load the session. `revoked_at` set: fail.
-3. Token `revoked_at` set or `expires_at <= now`: fail.
-4. Claim: `update refresh_tokens set used_at = :now where id = :id and used_at is null`. One row updated means this call won.
-   - **Won:** insert the child (`family_id` and `session_id` copied, `parent_id` = this token, new hash, expiry `now + 30 days`); `auth_sessions.last_seen_at = now`; issue an access token; return the new raw token and the access token.
-   - **Lost** (zero rows): reload `used_at`. If `now - used_at <= grace`: return an access token only. Otherwise reuse.
-5. **Reuse:** `revoked_at = now` on the session and on every token with the same `family_id`; record `REFRESH_REUSE`; commit; fail. The revocation must commit even though the request fails, so it runs before the exception is thrown and the failure is mapped to `401` in the controller, not by rolling back.
-6. Fail: the controller answers `401`, `INVALID_REFRESH`, and clears the cookie. The service never says which check failed.
+- `Rotated(accessToken, newRefreshToken)`
+- `GraceOnly(accessToken)`
+- `Reused` (the session and family were revoked and committed)
+- `Invalid`
+
+The controller maps `Rotated` to `200` plus `Set-Cookie`, `GraceOnly` to `200` without `Set-Cookie`, and `Reused` and `Invalid` to the same `401` with the cleared cookie. Unexpected exceptions still roll back and become `500`.
+
+`SessionService.refresh(rawToken)` runs in one transaction. `now` is read once from the application clock and used for every write and comparison in the call:
+
+1. `hash = TokenCodec.hash(rawToken)`; load the token by `token_hash`. Not found: `Invalid`.
+2. **Lock the session row** (`select ... for update` on `auth_sessions`). Session `revoked_at` set: `Invalid`. Logout takes the same lock, so a logout and a refresh of one session run one after the other, never interleaved.
+3. Token `revoked_at` set, or `expires_at <= now`: `Invalid`. This check comes before any grace check, so a revoked or expired token never gets a grace answer.
+4. Claim: `update refresh_tokens set used_at = :now, version = version + 1, updated_at = :now where id = :id and used_at is null`.
+   - One row updated (**won**): insert the child (`family_id` and `session_id` copied, `parent_id` = this token, new hash, expiry `now + 30 days`); `touch` the session (`last_seen_at = now`); issue the access token; return `Rotated`.
+   - Zero rows (**lost**): reload `used_at`. If `now - used_at < grace` (strictly less): return `GraceOnly`. Otherwise this is reuse (next step).
+5. **Reuse:** bulk-revoke the session and every token of the family, record `REFRESH_REUSE`, and return `Reused`. The transaction commits normally, so the revoke persists.
+
+Because the session row is locked from step 2, a concurrent logout cannot commit between a claim and the child insert, and concurrent refreshes of one session are serialised. The conditional update in step 4 still decides the winner if a lock is ever dropped.
 
 ## 4. Logout at class level
 
-`SessionService.logout(rawToken)`: look up by hash; if found, set `revoked_at` on its session and on all tokens of its family (when not already revoked); record `LOGOUT` once if a session changed. The controller always answers `204` and clears the cookie.
+`SessionService.logout(rawToken)`: look up by hash; if found, lock the session row, then if it is not yet revoked set `revoked_at` on the session and on all tokens of its family and record `LOGOUT`. The controller always answers `204` and clears the cookie.
 
-## 5. Concurrency and edge cases
+## 5. Bulk updates
 
-- **Two requests, one token:** the conditional update serialises them; exactly one wins; the other takes the grace path.
+`revokeFamily`, `revoke`, `touch` and `claim` are single `update ... where` statements (JPQL or SQL), not entity loads, so they cannot raise an optimistic-lock error that would surface as a `500`. Each bumps `version = version + 1` and sets `updated_at`, to keep the entities' `@Version` and audit column honest. The statements are idempotent: they filter on `revoked_at is null` or `used_at is null`.
+
+## 6. Concurrency and edge cases
+
+- **Two requests, one token:** serialised by the session lock; the first claims; the second loses the claim and takes the grace path.
 - **Many requests, one token:** same; at most one child exists per parent.
-- **Grace arrives after the family was revoked:** the session check in step 2 fails it.
-- **Clock:** `now` is read once per request; `used_at` and the grace comparison both use the database-written value.
+- **Logout during a refresh:** one runs entirely before the other. If logout goes first, refresh fails at step 2. If refresh goes first, its child is in the family when logout revokes it.
+- **Clock:** the application clock is used for `used_at` and for the grace comparison, in the same call. With several instances, clock skew between them shifts the window by the skew; it is not corrected.
 - **Expired token that was never used:** fails at step 3; nothing is revoked.
-- **Logout while a refresh is in flight:** the revoke sets `revoked_at`; the refresh either already claimed (and its child dies with the family) or fails at step 2.
-- **Malformed cookie value:** hashed like any other; not found; fails the same way.
+- **Malformed cookie value:** hashed like any other; not found; `Invalid`.
+- **Grace is a window, not a counter:** inside it, every replay of the used token gets a fresh 10-minute access token and `used_at` is not extended. Count and rate are bounded only by the throttling that comes later.
+- **Lost response:** see ADR-0029, "Needs the architect".
 
-## 6. Error handling
+## 7. Error handling
 
-All failures of refresh are the same `401`. Unexpected exceptions follow the global handler (500, no detail). Logout never fails visibly after the guard.
+All failures of refresh are the same `401`. Timing is the only difference an observer can measure: `Reused` writes rows and `Invalid` does not. The bodies and headers are identical. Unexpected exceptions follow the global handler (500, no detail). Logout never fails visibly after the guard.
 
-## 7. Tests (Testcontainers, `RefreshIT`)
+## 8. Tests (Testcontainers, `RefreshIT`)
 
-- Normal refresh rotates: the old token is `used_at`, a child exists, the cookie changes, the access token verifies.
-- Two parallel refreshes with one token: exactly one `Set-Cookie`, both `200`, one child.
-- Replay after the grace window: session and whole family revoked, `REFRESH_REUSE` recorded, `401`, cookie cleared; the child no longer refreshes.
-- Unknown, expired, revoked token and revoked session: identical `401` bodies.
+- Normal refresh rotates: the old token has `used_at`, a child exists, the cookie changes, the access token verifies.
+- Two parallel refreshes with one token: exactly one `Set-Cookie`, both `200`, one child. This is the TabSafe server failure-mode test; its write-up goes in `docs/bugs/tabsafe.md` **in the backend PR**.
+- Replay after the grace window: `401`, cookie cleared, `REFRESH_REUSE` recorded, and **the database rows are revoked after the 401** (session and every token in the family), proving the revoke was committed; the child no longer refreshes.
+- Unknown, expired, revoked token and revoked session: identical `401` bodies and identical `Set-Cookie` headers.
 - Missing cookie: `401`; missing CSRF header or foreign Origin: `403`.
 - Logout: revokes, `204`, cookie cleared; a second logout and a logout with no cookie also `204`; refresh after logout fails.
-- `last_seen_at` moves on rotation and not on grace.
-- Grace length is read from configuration (a test sets it to zero to prove the boundary).
-- The two-parallel-refresh test is the TabSafe server failure-mode test; its write-up goes in `docs/bugs/tabsafe.md`.
+- A logout racing a refresh: after both finish, no unrevoked token remains in the family.
+- `last_seen_at` moves on rotation and not on a grace answer.
+- Grace boundary: with `refresh-grace` set to zero, a second use is reuse (the comparison is strict).
+- A revoked or expired token inside the grace window gets `401`, not a grace answer.
 
-## 8. Open questions
+## 9. Open questions
 
 1. Expired-but-unused tokens are not purged; a cleanup job is not part of this step.
 2. The sessions list and revoke endpoints stay for the next step (ADR-0014).

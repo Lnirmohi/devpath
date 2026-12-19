@@ -1,7 +1,7 @@
 # Refresh and Logout: High-Level Design
 
 - **Covers:** Slice 1 step 2b. Decisions are in [ADR-0029](../adr/0029-refresh-rotation-grace-and-logout.md) (proposed). It builds on [login-and-sessions-hld.md](login-and-sessions-hld.md).
-- **Status:** design only. Nothing here is built yet.
+- **Status:** design only; nothing is built yet. Everything is **proposed** except the grace behaviour, which the architect chose.
 
 ## 1. Summary
 
@@ -41,6 +41,8 @@ sequenceDiagram
     Note over A,B: The browser's cookie is now the new card
 ```
 
+The server decides which tab wins. If Tab B's request is claimed first, B gets the new card and A gets only a pass.
+
 ## 5. Key flows
 
 **Refresh, normal.** The server finds the card, stamps it used, makes a child card, sets it as the cookie and returns a new pass.
@@ -69,6 +71,7 @@ sequenceDiagram
 | Missing, unknown, expired or revoked card | 401, cookie cleared, same message |
 | Request without the CSRF header or with a foreign Origin | 403 before anything else runs (existing guard) |
 | Logout without a valid card | 204, cookie cleared |
+| The reply with the new card never arrives | Next refresh looks like a replay; the session ends and the user signs in again (accepted cost, ADR-0029) |
 
 ## 8. Glossary
 
