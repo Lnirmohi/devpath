@@ -58,7 +58,12 @@ class SecurityConfiguration {
                     requests.requestMatchers("/actuator/health", "/actuator/health/**")
                             .permitAll();
                     requests.requestMatchers(
-                                    HttpMethod.POST, "/api/auth/register", "/api/auth/verify-email", "/api/auth/login")
+                                    HttpMethod.POST,
+                                    "/api/auth/register",
+                                    "/api/auth/verify-email",
+                                    "/api/auth/login",
+                                    "/api/auth/refresh",
+                                    "/api/auth/logout")
                             .permitAll();
                     requests.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated();
                     // The built frontend is public (ADR-0009).

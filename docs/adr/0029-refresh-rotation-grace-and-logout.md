@@ -1,6 +1,6 @@
 # ADR-0029: Refresh rotation, grace window and logout
 
-- **Status:** Proposed
+- **Status:** Accepted (the lost-response handling below still awaits the architect; the design assumes the first option)
 - **Date:** 2026-12-19
 
 ## Context

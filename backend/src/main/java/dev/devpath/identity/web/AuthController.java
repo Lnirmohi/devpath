@@ -6,6 +6,8 @@ import dev.devpath.identity.account.UserRepository;
 import dev.devpath.identity.session.AccessTokens;
 import dev.devpath.identity.session.LoginService;
 import dev.devpath.identity.session.LoginService.LoggedIn;
+import dev.devpath.identity.session.RefreshOutcome;
+import dev.devpath.identity.session.SessionService;
 import dev.devpath.platform.web.Problems;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -22,6 +24,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,19 +55,24 @@ class AuthController {
 
     record MessageResponse(String message) {}
 
+    record RefreshResponse(String accessToken, String tokenType, long expiresIn) {}
+
     private final RegistrationService registration;
     private final EmailVerificationService verification;
     private final LoginService login;
+    private final SessionService sessions;
     private final UserRepository users;
 
     AuthController(
             RegistrationService registration,
             EmailVerificationService verification,
             LoginService login,
+            SessionService sessions,
             UserRepository users) {
         this.registration = registration;
         this.verification = verification;
         this.login = login;
+        this.sessions = sessions;
         this.users = users;
     }
 
@@ -119,6 +127,57 @@ class AuthController {
                         "Bearer",
                         AccessTokens.LIFETIME.toSeconds(),
                         new UserSummary(result.userId(), result.email())));
+    }
+
+    @Operation(
+            summary =
+                    "Get a new access token with the refresh cookie. Needs the X-DevPath-CSRF header and an allowed Origin.",
+            description = "Normally rotates the refresh cookie. A second request with the same cookie within 10 seconds"
+                    + " (two tabs refreshing at once) gets an access token and no new cookie. Every failure gives the"
+                    + " same 401 and clears the cookie.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "A new access token; a new refresh cookie unless inside the grace window")
+    @ApiResponse(responseCode = "401", description = "Sign in again. The refresh cookie is cleared")
+    @PostMapping("/refresh")
+    ResponseEntity<?> refresh(
+            @CookieValue(name = RefreshCookie.NAME, required = false) String refreshToken, HttpServletRequest http) {
+        RefreshOutcome outcome = sessions.refresh(refreshToken);
+        return switch (outcome) {
+            case RefreshOutcome.Rotated rotated ->
+                ResponseEntity.ok()
+                        .header(
+                                HttpHeaders.SET_COOKIE,
+                                RefreshCookie.issue(rotated.refreshToken()).toString())
+                        .body(new RefreshResponse(rotated.accessToken(), "Bearer", AccessTokens.LIFETIME.toSeconds()));
+            case RefreshOutcome.GraceOnly grace ->
+                ResponseEntity.ok()
+                        .body(new RefreshResponse(grace.accessToken(), "Bearer", AccessTokens.LIFETIME.toSeconds()));
+            case RefreshOutcome.Reused reused -> invalidRefresh(http);
+            case RefreshOutcome.Invalid invalid -> invalidRefresh(http);
+        };
+    }
+
+    private static ResponseEntity<?> invalidRefresh(HttpServletRequest http) {
+        ProblemDetail problem = Problems.of(HttpStatus.UNAUTHORIZED, "Sign in to continue.", http);
+        problem.setProperty("code", "INVALID_REFRESH");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.SET_COOKIE, RefreshCookie.clear().toString())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @Operation(
+            summary =
+                    "Sign out: ends the session of the refresh cookie. Needs the X-DevPath-CSRF header and an allowed Origin.",
+            description = "Always 204 and clears the cookie, even when the cookie is missing or already revoked.")
+    @ApiResponse(responseCode = "204", description = "Signed out")
+    @PostMapping("/logout")
+    ResponseEntity<Void> logout(@CookieValue(name = RefreshCookie.NAME, required = false) String refreshToken) {
+        sessions.logout(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, RefreshCookie.clear().toString())
+                .build();
     }
 
     @Operation(summary = "The signed-in user.")
