@@ -239,9 +239,8 @@ class RefreshIT {
             assertThat(response.getStatus()).isEqualTo(401);
             assertThat(response.getHeader("Set-Cookie")).isEqualTo(first.getHeader("Set-Cookie"));
             assertThat(response.getContentType()).isEqualTo(first.getContentType());
-            // The whole body is the same, not just the code and detail.
-            assertThat(json.readTree(response.getContentAsString()))
-                    .isEqualTo(json.readTree(first.getContentAsString()));
+            // The whole body is the same, apart from the per-request id, not just the code and detail.
+            assertThat(withoutRequestId(response)).isEqualTo(withoutRequestId(first));
             assertThat(json.readTree(response.getContentAsString()).get("code").asString())
                     .isEqualTo("INVALID_REFRESH");
         });
@@ -339,6 +338,13 @@ class RefreshIT {
             }
         }
         assertThat(refreshWon + refreshLost).isEqualTo(10);
+    }
+
+    private JsonNode withoutRequestId(MockHttpServletResponse response) throws Exception {
+        tools.jackson.databind.node.ObjectNode body =
+                (tools.jackson.databind.node.ObjectNode) json.readTree(response.getContentAsString());
+        body.remove("requestId");
+        return body;
     }
 
     private static String hashOf(String token) {
