@@ -65,7 +65,7 @@ Because the session row is locked from step 2, a concurrent logout cannot commit
 
 `revokeFamily`, `revoke`, `touch` and `claim` are single `update ... where` statements (JPQL or SQL), not entity loads, so they cannot raise an optimistic-lock error that would surface as a `500`. Each bumps `version = version + 1` and sets `updated_at`, to keep the entities' `@Version` and audit column honest. The statements are idempotent: they filter on `revoked_at is null` or `used_at is null`.
 
-**Reads must reach the database.** A bulk update bypasses Hibernate's persistence context, and a plain entity read after one can return the cached, stale row. So every read that follows a lock or a bulk update (the session lock result, the token re-read in step 3, the lost-claim read in step 4, the logout "already revoked" check) is a projection query, or the bulk updates use `@Modifying(flushAutomatically = true, clearAutomatically = true)`. The design uses both: projections for these reads, and `clearAutomatically` as a safety net. Invariant relied on: every token revocation also revokes its session, so the session check in step 2 covers a token revoked before the lock.
+**Reads must reach the database.** A bulk update bypasses Hibernate's persistence context, and a plain entity read after one can return the cached, stale row. So every read that follows a lock or a bulk update (the session lock result, the token re-read in step 3, the lost-claim read in step 4, the logout "already revoked" check) is a projection query, or the bulk updates use `@Modifying(flushAutomatically = true, clearAutomatically = true)`. The design uses both: projections for these reads, and `clearAutomatically` as a safety net on `revoke*` and `touch`. It is not set on `claim`, because the child token is inserted right after the claim; the child holds ids only (`session_id`, `parent_id`), never entity references, so a cleared context cannot detach anything it needs. Invariant relied on: every token revocation also revokes its session, so the session check in step 2 covers a token revoked before the lock.
 
 ## 6. Concurrency and edge cases
 
@@ -95,7 +95,7 @@ All failures of refresh are the same `401`. Timing is the only difference an obs
 - Grace boundary: with `refresh-grace` set to zero, a second use is reuse (the comparison is strict).
 - A revoked or expired token inside the grace window gets `401`, not a grace answer.
 - Loser path with a warm persistence context: in the parallel-refresh test the session and token are loaded in the same transaction before the claim loses, and the loser still reaches `GraceOnly` (not a stale `used_at` of null, not a `500`).
-- A refresh that starts after a committed logout fails at the lock step even when the session entity was loaded earlier in the same transaction.
+- A refresh that starts after a committed logout fails at the lock step even when the session entity was loaded earlier in the same transaction. The test runs the refresh inside a `TransactionTemplate`, loads the session entity first, then commits the logout from a second thread (a second `TransactionTemplate`) before the refresh continues, so the stale entity really is in the context when the lock is taken.
 
 ## 9. Open questions
 
