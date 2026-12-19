@@ -107,13 +107,13 @@ All failures of refresh are the same `401`. Timing is the only difference an obs
 
 | What | Where |
 | --- | --- |
-| Refresh flow | `B/session/SessionService.java:72` (lock `:82`, claim `:94`, reuse event `:106`) |
-| Logout flow | `B/session/SessionService.java:115` (lock `:123`, event `:130`) |
+| Refresh flow | `B/session/SessionService.java:72` (lock `:82`, claim `:94`, reuse event `:110`) |
+| Logout flow | `B/session/SessionService.java:119` (lock `:127`, event `:134`) |
 | SQL | `B/session/RefreshStore.java` (`lockSession` `:61`, `claim` `:72`, `revokeFamily` `:115`) |
 | Outcome type | `B/session/RefreshOutcome.java` |
 | Endpoints | `B/web/AuthController.java:142` (`/refresh`), `:175` (`/logout`), `:161` (the shared 401) |
 | Cookie clear | `B/web/RefreshCookie.java:25` |
 | Public paths | `platform/security/SecurityConfiguration.java` (permit list) |
-| Tests | `RefreshIT` (10), `RefreshGraceZeroIT` (1) |
+| Tests | `RefreshIT` (10), `RefreshGraceZeroIT` (1). The failure-looks-the-same test covers unknown, malformed, missing, expired, revoked-token, revoked-session and reused tokens, and compares whole response bodies. |
 
 Deviations from the plan above: JDBC instead of repository methods and `RefreshToken.child` (see the reads note in section 5); the grace length defaults in code (`${devpath.auth.refresh-grace:PT10S}`), not in `application.yml`, to keep the gated config file unchanged.

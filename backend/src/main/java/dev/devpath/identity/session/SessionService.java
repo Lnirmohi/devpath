@@ -98,7 +98,11 @@ public class SessionService {
             return new Rotated(accessTokens.issue(userId, sessionId, now), next);
         }
         Instant usedAt = store.read(token.get().id()).map(TokenRow::usedAt).orElse(null);
-        if (usedAt != null && Duration.between(usedAt, now).compareTo(grace) < 0) {
+        if (usedAt == null) {
+            // Cannot happen: the claim only fails when used_at is already set, and the session lock is held.
+            return new Invalid();
+        }
+        if (Duration.between(usedAt, now).compareTo(grace) < 0) {
             return new GraceOnly(accessTokens.issue(userId, sessionId, now));
         }
         store.revokeSession(sessionId, now);

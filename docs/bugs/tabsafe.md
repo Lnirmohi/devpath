@@ -10,7 +10,7 @@ Refresh tokens rotate: each use returns a new token and retires the old one. A r
 
 ## How it showed up
 
-Before this fix there was no refresh endpoint at all, so the bug was a design risk rather than a reported one. The test was written first as the failure case: with a plain "used once, reject the second" rule, the six-request test fails with five `401`s and a revoked session.
+Before this fix there was no refresh endpoint, so the bug was a design risk, not a reported one. The parallel-refresh test (six requests with one token, five rounds) was written as the failure case: with a plain "used once, reject the second" rule it would revoke the session on the second request.
 
 ## The fix (server)
 
@@ -25,7 +25,7 @@ A stolen token replayed inside the 10-second window gets a 10-minute access toke
 
 ## Checked by mutation
 
-With the `used_at is null` condition and the session lock removed, four tests fail: the parallel refresh test, the grace test, the reuse test and the logout race test. So they do exercise the race.
+With the `used_at is null` condition and the session lock both removed from `RefreshStore`, four tests failed: the parallel refresh test, the grace test, the reuse test and the logout race test. The two mutations were not run separately, so this does not show that each one matters alone.
 
 ## Still to do (browser half)
 

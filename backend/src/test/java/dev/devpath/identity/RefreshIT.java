@@ -206,9 +206,20 @@ class RefreshIT {
         jdbc.update("delete from refresh_tokens");
 
         String expired = login();
-        jdbc.update("update refresh_tokens set expires_at = now() - interval '1 minute'");
-        String revoked = login();
-        jdbc.update("update refresh_tokens set revoked_at = now() where token_hash = ?", hashOf(revoked));
+        jdbc.update(
+                "update refresh_tokens set expires_at = now() - interval '1 minute' where token_hash = ?",
+                hashOf(expired));
+        String revokedToken = login();
+        jdbc.update("update refresh_tokens set revoked_at = now() where token_hash = ?", hashOf(revokedToken));
+        String revokedSession = login(); // a live token on a revoked session
+        jdbc.update(
+                "update auth_sessions set revoked_at = now() where id = (select session_id from refresh_tokens where token_hash = ?)",
+                hashOf(revokedSession));
+        String replayed = login(); // rotated, then shown again after the grace window
+        refresh(replayed);
+        jdbc.update(
+                "update refresh_tokens set used_at = now() - interval '11 seconds' where token_hash = ?",
+                hashOf(replayed));
 
         List<MockHttpServletResponse> failures = List.of(
                 refresh(null),
@@ -216,16 +227,23 @@ class RefreshIT {
                 refresh("A".repeat(43)),
                 refresh(unknown),
                 refresh(expired),
-                refresh(revoked));
+                refresh(revokedToken),
+                refresh(revokedSession),
+                refresh(replayed));
 
+        // The reuse case really took the revoke path, so the comparison below includes it.
+        assertThat(jdbc.queryForList("select type from auth_events", String.class))
+                .contains("REFRESH_REUSE");
+        MockHttpServletResponse first = failures.get(0);
         assertThat(failures).allSatisfy(response -> {
             assertThat(response.getStatus()).isEqualTo(401);
-            JsonNode problem = json.readTree(response.getContentAsString());
-            assertThat(problem.get("code").asString()).isEqualTo("INVALID_REFRESH");
-            assertThat(problem.get("detail").asString()).isEqualTo("Sign in to continue.");
-            assertThat(response.getHeader("Set-Cookie"))
-                    .isEqualTo(failures.get(0).getHeader("Set-Cookie"));
-            assertThat(response.getContentType()).isEqualTo(failures.get(0).getContentType());
+            assertThat(response.getHeader("Set-Cookie")).isEqualTo(first.getHeader("Set-Cookie"));
+            assertThat(response.getContentType()).isEqualTo(first.getContentType());
+            // The whole body is the same, not just the code and detail.
+            assertThat(json.readTree(response.getContentAsString()))
+                    .isEqualTo(json.readTree(first.getContentAsString()));
+            assertThat(json.readTree(response.getContentAsString()).get("code").asString())
+                    .isEqualTo("INVALID_REFRESH");
         });
     }
 
@@ -283,6 +301,8 @@ class RefreshIT {
 
     @Test
     void aLogoutRacingARefreshLeavesNoLiveToken() throws Exception {
+        int refreshWon = 0;
+        int refreshLost = 0;
         for (int round = 0; round < 10; round++) {
             clean();
             String token = login();
@@ -300,14 +320,25 @@ class RefreshIT {
                     throw new IllegalStateException(e);
                 }
             });
-            refresh.join();
-            logout.join();
+            MockHttpServletResponse refreshed = refresh.join();
+            assertThat(logout.join().getStatus()).isEqualTo(204);
 
             assertThat(count("select count(*) from auth_sessions where revoked_at is null"))
                     .isZero();
             assertThat(count("select count(*) from refresh_tokens where revoked_at is null"))
                     .isZero();
+            // The answer agrees with what was stored: a winning refresh left a child (revoked by the logout),
+            // a losing one left none.
+            if (refreshed.getStatus() == 200) {
+                refreshWon++;
+                assertThat(count("select count(*) from refresh_tokens")).isEqualTo(2);
+            } else {
+                refreshLost++;
+                assertThat(refreshed.getStatus()).isEqualTo(401);
+                assertThat(count("select count(*) from refresh_tokens")).isEqualTo(1);
+            }
         }
+        assertThat(refreshWon + refreshLost).isEqualTo(10);
     }
 
     private static String hashOf(String token) {

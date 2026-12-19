@@ -153,8 +153,8 @@ class AuthController {
             case RefreshOutcome.GraceOnly grace ->
                 ResponseEntity.ok()
                         .body(new RefreshResponse(grace.accessToken(), "Bearer", AccessTokens.LIFETIME.toSeconds()));
-            case RefreshOutcome.Reused reused -> invalidRefresh(http);
-            case RefreshOutcome.Invalid invalid -> invalidRefresh(http);
+            case RefreshOutcome.Reused _ -> invalidRefresh(http);
+            case RefreshOutcome.Invalid _ -> invalidRefresh(http);
         };
     }
 

@@ -30,6 +30,8 @@ class RefreshGraceZeroIT {
 
     @Test
     void withNoGraceASecondUseIsReuse() throws Exception {
+        jdbc.update("delete from outbox_events");
+        jdbc.update("delete from auth_events");
         jdbc.update("delete from users");
         mvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
