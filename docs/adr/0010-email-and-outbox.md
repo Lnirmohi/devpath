@@ -14,7 +14,7 @@ Sign-up, verification and password reset send email. Email is slow and can fail,
 - The demo provider is chosen before the demo needs email: Brevo or Resend free tier. Both need sender or domain verification. SPF, DKIM and DMARC matter for delivery.
 - Email and other slow work go through a transactional outbox in Postgres. An `outbox_event` row is written in the same transaction as the change.
 - A poller claims rows with `FOR UPDATE SKIP LOCKED`, retries with exponential backoff, and dead-letters a row after a maximum number of attempts.
-- There are no Redis Streams for email now. Redis Streams were planned to return in Slice 4 for AI jobs. ADR-0028 removes the AI jobs; whether Redis Streams are still needed is its open decision (e).
+- There are no Redis Streams for email now. Redis Streams were planned to return in Slice 4 for AI jobs. ADR-0028 removes the AI jobs and Redis Streams from the plan.
 - Outbox rows hold only ids and a type, never a live secret. The worker creates the verification or reset token (storing only its hash), renders and sends the email. A retry issues a new token and invalidates the previous one.
 - Verification and reset tokens expire after 30 minutes.
 
