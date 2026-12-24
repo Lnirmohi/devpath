@@ -13,7 +13,7 @@ ADR-0030 chose the monochrome direction and deferred some values to the token PR
 - **The near-black accent role of ADR-0030 is carried by `primary` and `ring`.** Primary buttons, the focus ring and strong emphasis use them (`zinc-950` light, `zinc-50` dark). This replaces the "Accent" row of ADR-0030; all other rows stand.
 - **Dark status fills:** Done `zinc-600` (`#52525B`) with `zinc-50` text; Urgent `zinc-50` with `zinc-950` text.
 - **Texture dots:** `zinc-300` (`#D4D4D8`) light, `zinc-700` (`#3F3F46`) dark.
-- **Constraint for components:** the wash is about 1.05:1 against the page, so a selected or active state must have a second cue besides the wash (weight, an indicator bar or a check). Chosen per component when the components are built.
+- **Constraint for components:** the wash is only about 1.05:1 against the page in light mode and about 1.3:1 in dark mode, so a selected or active state must have a second cue besides the wash (weight, an indicator bar or a check). Chosen per component when the components are built.
 
 ## Deferred (not decided here)
 
