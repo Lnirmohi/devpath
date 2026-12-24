@@ -64,7 +64,7 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  --font-sans: Plus Jakarta Sans;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: JetBrains Mono;
   --size-button-sm: 32px;
   --size-button-md: 36px;
