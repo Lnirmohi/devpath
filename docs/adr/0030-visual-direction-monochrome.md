@@ -1,6 +1,6 @@
 # ADR-0030: Visual direction: monochrome, hairline borders
 
-- **Status:** Accepted
+- **Status:** Accepted (Accent row amended by ADR-0031)
 - **Date:** 2026-12-19
 
 ## Context

@@ -1,0 +1,61 @@
+{
+  "space": {
+    "$type": "dimension",
+    "4": { "$value": "4px" },
+    "8": { "$value": "8px" },
+    "12": { "$value": "12px" },
+    "16": { "$value": "16px" },
+    "24": { "$value": "24px" },
+    "32": { "$value": "32px" },
+    "48": { "$value": "48px" },
+    "64": { "$value": "64px" }
+  },
+  "radius": {
+    "$type": "dimension",
+    "control": { "$value": "6px" },
+    "card": { "$value": "8px" },
+    "pill": { "$value": "9999px" }
+  },
+  "font-size": {
+    "$type": "dimension",
+    "12": { "$value": "12px" },
+    "13": { "$value": "13px" },
+    "14": { "$value": "14px" },
+    "16": { "$value": "16px" },
+    "18": { "$value": "18px" },
+    "22": { "$value": "22px" },
+    "28": { "$value": "28px" },
+    "36": { "$value": "36px" }
+  },
+  "font-weight": {
+    "$type": "fontWeight",
+    "regular": { "$value": 400 },
+    "medium": { "$value": 500 },
+    "semibold": { "$value": 600 },
+    "bold": { "$value": 700 }
+  },
+  "font-family": {
+    "$type": "fontFamily",
+    "sans": { "$value": "Plus Jakarta Sans" },
+    "mono": { "$value": "JetBrains Mono" }
+  },
+  "size": {
+    "$type": "dimension",
+    "button-sm": { "$value": "32px" },
+    "button-md": { "$value": "36px" },
+    "row-min": { "$value": "36px" },
+    "row-max": { "$value": "40px" },
+    "topbar": { "$value": "48px" },
+    "sidebar": { "$value": "240px" },
+    "content-max": { "$value": "1280px" },
+    "gutter": { "$value": "16px" },
+    "hairline": { "$value": "1px" },
+    "focus-ring": { "$value": "2px" },
+    "focus-offset": { "$value": "2px" }
+  },
+  "motion": {
+    "ease-out": { "$type": "cubicBezier", "$value": [0, 0, 0.2, 1] },
+    "duration-hover": { "$type": "duration", "$value": { "value": 0.12, "unit": "s" } },
+    "duration-panel": { "$type": "duration", "$value": { "value": 0.2, "unit": "s" } }
+  }
+}
